@@ -40,7 +40,7 @@ public sealed class ConsumeResultHandler : IConsumeResultHandler<Null, string>
 Some settings of the worker's consumer are not optional:
 
 - `EnableAutoCommit` and `EnableAutoOffsetStore` must be `false`, and `CommitAfterConsuming` must stay `false`. The worker commits and stores offsets itself, after a message has been handled, and building it fails with a `KafkaConsumerConfigException` otherwise. `WithConsumer` sets the three values only when `WithConsumerConfiguration` is not called inside it. The samples call it, so they set the values themselves.
-- `DefaultTimeout` must be above zero. The worker polls with `ConsumeBatch`, which waits for the consumer's `DefaultTimeout`, and the default is zero.
+- `DefaultTimeout` must be above zero. The worker polls for that long and the default is zero, so a worker built without it is rejected with a `KafkaConsumerWorkerConfigException`. The same applies to the consumer of a retry worker, with a `KafkaRetryConsumerWorkerConfigException`.
 
 For enabling Dead Letter Topic (DLT) functionality, the following configuration should be added to the setup. This configuration routes faulted messages directly to the DLT for further inspection or handling:
 
@@ -122,7 +122,7 @@ public sealed class ConsumeResultErrorHandler : IConsumeResultErrorHandler<Null,
 {
     public Task HandleAsync(ConsumeResult<Null, string> consumeResult, Exception exception)
     {
-        // exception is null when the processing was cancelled.
+        // Processing that was cancelled arrives with its OperationCanceledException.
         return Task.CompletedTask;
     }
 }
@@ -201,7 +201,7 @@ builder.Services.AddKafka(builder =>
                builder.WithConsumer(builder =>
                    builder.WithConsumerConfiguration(builder =>
                        builder.WithBootstrapServers("localhost:9092")
-                              .WithGroupId("test-worker-group") // Same group id as the worker above
+                              .WithGroupId("test-retry-worker-group")
                               .WithAutoOffsetReset(AutoOffsetReset.Earliest)
                               .WithEnableAutoCommit(false)
                               .WithEnableAutoOffsetStore(false)
@@ -219,7 +219,7 @@ For the two workers to work together:
 
 - The worker produces a faulted message from `test-topic` to `test-topic.Retry`: the source topic plus the `.Retry` suffix. A `DefaultTopic` on the retry producer replaces that name and must end with `.Retry` too.
 - The retry worker has to consume that topic. Either subscribe or assign its consumer to it, as the sample does, or leave the consumer without subscription and assignment and set `DefaultTopic` on the source producer: the retry worker then subscribes to `{DefaultTopic}.Retry` when it starts. With neither, the retry worker has no topic to consume. A topic the retry worker's consumer subscribes to must end with `.Retry`.
-- The retry worker's consumer uses the same `GroupId` as the worker. Every message on the retry topic carries the group id of the worker that produced it, and a retry worker in another group skips the message unless its `EnableIdempotency` is on.
+- The retry worker's consumer can use any `GroupId`. It handles every message on its retry topic, whichever worker's consumer group the message came from.
 
 The source producer writes the message back to the topic it came from. When it has a `DefaultTopic`, that topic is used instead.
 
@@ -272,7 +272,7 @@ Some configurations should be pointed out as they enable custom behaviors:
 
 When the host stops, a worker stops polling and waits for the messages it has already dispatched. Every `PendingProcessingDelay` it commits the ones that completed and runs the failure steps for the ones that faulted, and it returns when none is left. The worker puts no timeout on this wait, so a handler that never returns keeps the worker from finishing.
 
-The `CancellationToken` a handler receives is cancelled when the host stops. A handler that does not react to it runs to its end and its message is committed as usual. Processing that ends as cancelled, for instance because the handler threw an `OperationCanceledException`, counts as faulted with no exception: the message is not committed unless `CommitFaultedMessages` is on, it does not go to the retry topic, and it goes to the DLT when `EnableDeadLetterTopic` is on.
+The `CancellationToken` a handler receives is cancelled when the host stops. A handler that does not react to it runs to its end and its message is committed as usual. Processing that ends as cancelled, for instance because the handler threw an `OperationCanceledException`, is handled as a failure with that exception: the message is not committed unless `CommitFaultedMessages` is on, and the retry topic, the DLT and the error handler apply to it as they do to any other failure.
 
 | [Go Back](/docs/Usage.md) |
 |---------------------------|

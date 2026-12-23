@@ -48,7 +48,7 @@ The message returns to the source topic as a new record, so Kafka delivers it to
 
 Consumers that are not workers of this library, a plain `IKafkaConsumer<TKey, TValue>` included, do not look at these headers and receive the retried message as a new one.
 
-The retry worker is a worker as well and applies the first rule to the retry topic: with `EnableIdempotency` off it handles a message only when `X-Retry-Group-Id` equals the `GroupId` of its own consumer. Give the retry worker's consumer the same `GroupId` as the worker it retries for. In another group, and with `EnableIdempotency` off, it skips every message and commits it.
+The retry worker does not apply these rules to its retry topic. It handles every message there, whatever `GroupId` its own consumer has.
 
 ### Headers :envelope:
 
@@ -86,7 +86,7 @@ A worker holds the deserialized key and value, so it serializes them again befor
 2. For an asynchronous deserializer, the deserializer itself when it also implements `IAsyncSerializer<T>`. The Schema Registry serializers of this library do.
 3. Otherwise the built-in serializer of the type, which exists for `Null`, `Ignore`, `int`, `long`, `string`, `float`, `double` and `byte[]`.
 
-When none of the three applies, the field stays `null`. A custom deserializer for one of your own types that is not also a serializer therefore yields a `null` `SourceValue`, and the retry worker sends a message with a `null` value back to the source topic.
+When none of the three applies, there is nothing to serialize the key or the value with. A worker with `EnableRetryTopic` or `EnableDeadLetterTopic` on, and a retry worker with `EnableDeadLetterTopic` on, is rejected when it is built in that case. For one of your own types, use a deserializer that is also a serializer.
 
 ### Dead Letter Topic on a Consumer :inbox_tray:
 

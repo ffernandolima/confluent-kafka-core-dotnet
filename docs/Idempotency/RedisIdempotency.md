@@ -21,8 +21,8 @@ Within `ExpirationInterval`, and while Redis answers, a message id therefore get
 
 - A message whose id is `null`, empty or white space is always handled.
 - When Redis fails or the call is cancelled, the message is handled. The error is logged and the check is skipped.
-- The id is stored before the handlers run and is not removed when they throw. If Kafka delivers that message again, for instance after a restart, it is skipped although it was never processed with success. A message that comes back through the [retry topic](/docs/Core/RetryAndDeadLetter.md) of this library is the exception: a worker of the consumer group that failed lets it through without the check.
-- An id leaves the set only by expiring. A background task removes ids older than `ExpirationInterval` and runs every `ExpirationDelay`. After that, the same id is handled again.
+- The id is stored before the handlers run. When they throw or are cancelled, the worker removes it again, so a later delivery of that message is handled. A process that dies between the two leaves the id stored, and that message is then skipped although it was never processed with success. A message that comes back through the [retry topic](/docs/Core/RetryAndDeadLetter.md) of this library is let through without the check by a worker of the consumer group that failed.
+- An id otherwise leaves the set by expiring. A background task removes ids older than `ExpirationInterval` and runs every `ExpirationDelay`. After that, the same id is handled again.
 
 ### Installation :hammer_and_wrench:
 

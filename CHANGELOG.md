@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `IReleasableIdempotencyHandler<TKey, TValue>`, an optional extension of
+  `IIdempotencyHandler<TKey, TValue>` for a handler that can forget a message. The Redis handler
+  implements it.
+- `RetrySpecification.UnresolvedExceptionTypeFilters` lists the exception type filters that did not
+  resolve to a type. The Polly retry handler, and a worker with the retry topic enabled, log them once
+  as a warning. They used to be ignored without notice. A type from outside the core library has to be
+  given by its assembly-qualified name.
+
+### Changed
+
+- A worker and a retry worker are rejected when they are built if the `DefaultTimeout` of their
+  consumer is not above zero. Zero is its default, and a worker polling for that long read nothing.
+  Set `WithDefaultTimeout(...)` on the consumer. The request-reply worker already had this rule. The
+  failure is a `KafkaConsumerWorkerConfigException` or a `KafkaRetryConsumerWorkerConfigException`.
+- A worker with `EnableRetryTopic` or `EnableDeadLetterTopic`, and a retry worker with
+  `EnableDeadLetterTopic`, is rejected when it is built if no serializer can be derived from the key
+  or value deserializer of its consumer. The retry or dead letter message used to be produced with a
+  null key or value, so the payload was lost. Use a deserializer that is also a serializer, as the
+  ones in this library are.
+- On a request-reply worker, the caller of a duplicate that the idempotency check suppressed now
+  receives a `KafkaReplyException` saying the request was already received. It used to get no reply
+  and time out. The answer of the first delivery is still not sent again.
+- A message whose processing ended cancelled is handled as a failed message. The error handler
+  receives the `OperationCanceledException` where it used to receive `null`, the retry topic applies
+  to it, and a request-reply worker replies with the error.
+
+### Fixed
+
+- The retry worker republishes every message on its retry topic. It used to skip, and never
+  republish, a message from a source worker whose consumer group differed from its own, which is the
+  setup the documentation shows.
+- `ConsumeBatch` returns the messages it has already read when a later read fails, and throws that
+  failure on the next call. The messages used to be dropped although the consumer had moved past
+  them.
+- A message whose processing ended cancelled while a trace listener was active is sent to the retry
+  topic or the dead letter topic. Handling it used to fail before either message was produced.
+- With idempotency enabled, a message whose processing failed is no longer skipped as already
+  processed when it is delivered again. This needs a handler that implements
+  `IReleasableIdempotencyHandler<TKey, TValue>`.
+- The Redis idempotency handler keeps expiring old message ids after an expiration pass fails. One
+  error used to stop the expiration until the handler was created again.
+- A worker that processes in parallel no longer keeps one lock in memory for every distinct message
+  key it has seen. The lock of a key is dropped once nothing holds it or waits on it.
+- Messages with equal `byte[]` keys are processed one at a time when `MaxDegreeOfParallelism` is
+  above 1. The keys were compared by reference, so two messages with the same key ran side by side.
+  This is the key type of the retry worker.
+- A processing slot is no longer lost when a message that waits for the lock of its key is cancelled.
+- The worker waits `UnavailableProcessingSlotsDelay`, and not `ExceptionDelay`, when its processing
+  slots fill up between its check and its poll.
+- A consumer with `EnableRetryOnFailure` no longer retries a record that failed to deserialize. The
+  retry read the next record, so the failed one was skipped and never reached the dead letter topic.
+- A consumer no longer commits past a record whose dead letter message could not be produced.
+
 ## 2.2.0
 
 ### Added

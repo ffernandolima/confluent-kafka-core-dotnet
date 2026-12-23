@@ -1,6 +1,6 @@
 ﻿using Confluent.Kafka.Core.Internal;
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,9 +13,20 @@ namespace Confluent.Kafka.Core.Threading.Internal
 
         private readonly AsyncLockOptions _options;
         private readonly AsyncSemaphore _semaphore;
-        private readonly ConcurrentDictionary<object, IAsyncSemaphore> _semaphores = new();
+        private readonly Dictionary<object, AsyncKeyedSemaphore> _keyedSemaphores = new(AsyncLockKeyComparer.Instance);
 
         public int CurrentCount => _semaphore.CurrentCount;
+
+        public int KeyCount
+        {
+            get
+            {
+                lock (_keyedSemaphores)
+                {
+                    return _keyedSemaphores.Count;
+                }
+            }
+        }
 
         public AsyncLock(AsyncLockOptions options)
         {
@@ -44,13 +55,20 @@ namespace Confluent.Kafka.Core.Threading.Internal
             }
             else
             {
-                var semaphore = _semaphores.GetOrAdd(
-                    key,
-                    _ => AsyncLinkedSemaphore.CreateLinkedSemaphore(
-                        _semaphore,
-                        new AsyncSemaphore(1, 1)));
+                var keyedSemaphore = AcquireKeyedSemaphore(key);
 
-                var releaser = await LockAsync(semaphore, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await keyedSemaphore.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    ReleaseKeyedSemaphore(key, keyedSemaphore);
+
+                    throw;
+                }
+
+                var releaser = new AsyncKeyedLockReleaser(this, key, keyedSemaphore);
 
                 return releaser;
             }
@@ -65,6 +83,44 @@ namespace Confluent.Kafka.Core.Threading.Internal
             return releaser;
         }
 
+        private AsyncKeyedSemaphore AcquireKeyedSemaphore(object key)
+        {
+            // The lookup and the count change under one lock, as the removal does, so a waiter that
+            // arrives while the last holder leaves either keeps the entry or creates a new one.
+            lock (_keyedSemaphores)
+            {
+                if (!_keyedSemaphores.TryGetValue(key, out var keyedSemaphore))
+                {
+                    keyedSemaphore = new AsyncKeyedSemaphore(_semaphore);
+
+                    _keyedSemaphores.Add(key, keyedSemaphore);
+                }
+
+                keyedSemaphore.ReferenceCount++;
+
+                return keyedSemaphore;
+            }
+        }
+
+        private void ReleaseKeyedSemaphore(object key, AsyncKeyedSemaphore keyedSemaphore)
+        {
+            lock (_keyedSemaphores)
+            {
+                if (--keyedSemaphore.ReferenceCount > 0)
+                {
+                    return;
+                }
+
+                if (_keyedSemaphores.TryGetValue(key, out var currentKeyedSemaphore) &&
+                    ReferenceEquals(currentKeyedSemaphore, keyedSemaphore))
+                {
+                    _keyedSemaphores.Remove(key);
+                }
+            }
+
+            keyedSemaphore.DisposeKeySemaphore();
+        }
+
         private void CheckDisposed()
         {
             if (!_disposed)
@@ -73,6 +129,24 @@ namespace Confluent.Kafka.Core.Threading.Internal
             }
 
             throw new ObjectDisposedException(DefaultLockType.ExtractTypeName());
+        }
+
+        private sealed class AsyncKeyedSemaphore
+        {
+            private readonly AsyncSemaphore _keySemaphore = new(1, 1);
+
+            public IAsyncSemaphore Semaphore { get; }
+
+            // The holder plus the waiters of the key. Read and written under the lock of the owning dictionary.
+            public int ReferenceCount { get; set; }
+
+            public AsyncKeyedSemaphore(AsyncSemaphore semaphore)
+            {
+                Semaphore = AsyncLinkedSemaphore.CreateLinkedSemaphore(semaphore, _keySemaphore);
+            }
+
+            // Disposing the linked semaphore would also dispose the one shared by every key.
+            public void DisposeKeySemaphore() => _keySemaphore.Dispose();
         }
 
         private struct AsyncLockReleaser : IDisposable
@@ -101,6 +175,43 @@ namespace Confluent.Kafka.Core.Threading.Internal
             #endregion IDisposable Members
         }
 
+        private struct AsyncKeyedLockReleaser : IDisposable
+        {
+            private readonly AsyncLock _asyncLock;
+            private readonly object _key;
+            private readonly AsyncKeyedSemaphore _keyedSemaphore;
+
+            public AsyncKeyedLockReleaser(AsyncLock asyncLock, object key, AsyncKeyedSemaphore keyedSemaphore)
+            {
+                _asyncLock = asyncLock ?? throw new ArgumentNullException(nameof(asyncLock));
+                _key = key ?? throw new ArgumentNullException(nameof(key));
+                _keyedSemaphore = keyedSemaphore ?? throw new ArgumentNullException(nameof(keyedSemaphore));
+            }
+
+            #region IDisposable Members
+
+            private bool _disposed;
+
+            public void Dispose()
+            {
+                if (!_disposed)
+                {
+                    _disposed = true;
+
+                    try
+                    {
+                        _keyedSemaphore.Semaphore.Release();
+                    }
+                    finally
+                    {
+                        _asyncLock.ReleaseKeyedSemaphore(_key, _keyedSemaphore);
+                    }
+                }
+            }
+
+            #endregion IDisposable Members
+        }
+
         #region IDisposable Members
 
         private bool _disposed;
@@ -113,14 +224,14 @@ namespace Confluent.Kafka.Core.Threading.Internal
                 {
                     _semaphore?.Dispose();
 
-                    if (_semaphores is not null && !_semaphores.IsEmpty)
+                    lock (_keyedSemaphores)
                     {
-                        foreach (var semaphore in _semaphores.Values)
+                        foreach (var keyedSemaphore in _keyedSemaphores.Values)
                         {
-                            semaphore?.Dispose();
+                            keyedSemaphore.Semaphore.Dispose();
                         }
 
-                        _semaphores.Clear();
+                        _keyedSemaphores.Clear();
                     }
                 }
 

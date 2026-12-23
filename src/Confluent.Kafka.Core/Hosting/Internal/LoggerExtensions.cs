@@ -96,6 +96,12 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public static partial void LogMessageAlreadyProcessed(this ILogger logger, object messageId);
 
         [LoggerMessage(
+            Level = LogLevel.Warning,
+            Message = "The retry topic exception type filter(s) '{ExceptionTypeFilters}' could not be resolved to a type and will be ignored. " +
+                      "A type from outside the core library has to be given by its assembly-qualified name.")]
+        public static partial void LogRetryTopicExceptionTypeFiltersUnresolved(this ILogger logger, string exceptionTypeFilters);
+
+        [LoggerMessage(
             Level = LogLevel.Error,
             Message = "An exception has occurred while executing the worker '{ServiceName}'.")]
         public static partial void LogWorkerExecutionFailure(this ILogger logger, Exception exception, string serviceName);
@@ -129,6 +135,12 @@ namespace Confluent.Kafka.Core.Hosting.Internal
            Level = LogLevel.Error,
            Message = "An exception has occurred while handling the message #{MessageId} processing failure.")]
         public static partial void LogErrorHandlerFailure(this ILogger logger, Exception exception, object messageId);
+
+        [LoggerMessage(
+            Level = LogLevel.Error,
+            Message = "An exception has occurred while releasing the idempotency record of the message #{MessageId}, whose processing failed. " +
+                      "The message may be skipped as already processed when it is delivered again.")]
+        public static partial void LogIdempotencyReleaseFailure(this ILogger logger, Exception exception, object messageId);
 
         [LoggerMessage(
             Level = LogLevel.Error,

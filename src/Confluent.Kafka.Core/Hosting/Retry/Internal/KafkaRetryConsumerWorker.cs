@@ -54,6 +54,9 @@ namespace Confluent.Kafka.Core.Hosting.Retry.Internal
 
         protected override bool ShouldBypassIdempotency(ConsumeResult<byte[], KafkaMetadataMessage> consumeResult) => false;
 
+        // The retry group id header names the source worker's group, which need not be this consumer's.
+        protected override bool ShouldHandleFetchedConsumeResult(ConsumeResult<byte[], KafkaMetadataMessage> consumeResult) => true;
+
         private sealed class KafkaInnerRetryConsumerWorker :
             IConsumeResultHandler<byte[], KafkaMetadataMessage>,
             IKafkaConsumerLifecycleWorker<byte[], KafkaMetadataMessage>
