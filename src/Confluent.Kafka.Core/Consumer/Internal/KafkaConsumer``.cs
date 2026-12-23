@@ -162,14 +162,18 @@ namespace Confluent.Kafka.Core.Consumer.Internal
 
             try
             {
+                var startTimestamp = 0L;
+
                 if (!_options.ConsumerConfig!.EnableRetryOnFailure)
                 {
-                    consumeResult = ConsumeInternal(millisecondsTimeout);
+                    consumeResult = ConsumeInternal(millisecondsTimeout, out startTimestamp);
                 }
                 else
                 {
-                    consumeResult = ConsumeWithRetry(_ => ConsumeInternal(millisecondsTimeout));
+                    consumeResult = ConsumeWithRetry(_ => ConsumeInternal(millisecondsTimeout, out startTimestamp));
                 }
+
+                consumeResult = PostConsumeInternal(consumeResult, startTimestamp);
             }
             catch (ConsumeException ex)
             {
@@ -193,14 +197,18 @@ namespace Confluent.Kafka.Core.Consumer.Internal
 
             try
             {
+                var startTimestamp = 0L;
+
                 if (!_options.ConsumerConfig!.EnableRetryOnFailure)
                 {
-                    consumeResult = ConsumeInternal(timeout);
+                    consumeResult = ConsumeInternal(timeout, out startTimestamp);
                 }
                 else
                 {
-                    consumeResult = ConsumeWithRetry(_ => ConsumeInternal(timeout));
+                    consumeResult = ConsumeWithRetry(_ => ConsumeInternal(timeout, out startTimestamp));
                 }
+
+                consumeResult = PostConsumeInternal(consumeResult, startTimestamp);
             }
             catch (ConsumeException ex)
             {
@@ -224,14 +232,18 @@ namespace Confluent.Kafka.Core.Consumer.Internal
 
             try
             {
+                var startTimestamp = 0L;
+
                 if (!_options.ConsumerConfig!.EnableRetryOnFailure)
                 {
-                    consumeResult = ConsumeInternal(cancellationToken);
+                    consumeResult = ConsumeInternal(cancellationToken, out startTimestamp);
                 }
                 else
                 {
-                    consumeResult = ConsumeWithRetry(cancellationToken => ConsumeInternal(cancellationToken), cancellationToken);
+                    consumeResult = ConsumeWithRetry(cancellationToken => ConsumeInternal(cancellationToken, out startTimestamp), cancellationToken);
                 }
+
+                consumeResult = PostConsumeInternal(consumeResult, startTimestamp);
             }
             catch (ConsumeException ex)
             {
@@ -780,17 +792,15 @@ namespace Confluent.Kafka.Core.Consumer.Internal
             return consumeResult;
         }
 
-        private ConsumeResult<TKey, TValue> ConsumeInternal(int millisecondsTimeout)
+        private ConsumeResult<TKey, TValue> ConsumeInternal(int millisecondsTimeout, out long startTimestamp)
         {
             ConsumeResult<TKey, TValue> consumeResult;
 
-            var startTimestamp = Stopwatch.GetTimestamp();
+            startTimestamp = Stopwatch.GetTimestamp();
 
             try
             {
                 consumeResult = _consumer.Consume(millisecondsTimeout);
-
-                consumeResult = PostConsumeInternal(consumeResult, startTimestamp);
             }
             catch (ConsumeException ex)
             {
@@ -802,17 +812,15 @@ namespace Confluent.Kafka.Core.Consumer.Internal
             return consumeResult;
         }
 
-        private ConsumeResult<TKey, TValue> ConsumeInternal(TimeSpan timeout)
+        private ConsumeResult<TKey, TValue> ConsumeInternal(TimeSpan timeout, out long startTimestamp)
         {
             ConsumeResult<TKey, TValue> consumeResult;
 
-            var startTimestamp = Stopwatch.GetTimestamp();
+            startTimestamp = Stopwatch.GetTimestamp();
 
             try
             {
                 consumeResult = _consumer.Consume(timeout);
-
-                consumeResult = PostConsumeInternal(consumeResult, startTimestamp);
             }
             catch (ConsumeException ex)
             {
@@ -824,17 +832,15 @@ namespace Confluent.Kafka.Core.Consumer.Internal
             return consumeResult;
         }
 
-        private ConsumeResult<TKey, TValue> ConsumeInternal(CancellationToken cancellationToken)
+        private ConsumeResult<TKey, TValue> ConsumeInternal(CancellationToken cancellationToken, out long startTimestamp)
         {
             ConsumeResult<TKey, TValue> consumeResult;
 
-            var startTimestamp = Stopwatch.GetTimestamp();
+            startTimestamp = Stopwatch.GetTimestamp();
 
             try
             {
                 consumeResult = _consumer.Consume(cancellationToken);
-
-                consumeResult = PostConsumeInternal(consumeResult, startTimestamp);
             }
             catch (ConsumeException ex)
             {
@@ -846,6 +852,7 @@ namespace Confluent.Kafka.Core.Consumer.Internal
             return consumeResult;
         }
 
+        // Runs after the retried read. A read repeated because an interceptor threw would return the next record.
         private ConsumeResult<TKey, TValue> PostConsumeInternal(ConsumeResult<TKey, TValue> consumeResult, long startTimestamp)
         {
             if (consumeResult is null)

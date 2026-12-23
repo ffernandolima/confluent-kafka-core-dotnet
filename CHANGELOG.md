@@ -119,6 +119,9 @@ first delivery.
 - A negative `RetryCount` is rejected on `KafkaRetryConsumerWorkerConfig`.
 - A `DefaultBatchSize` of zero or less is rejected on `KafkaConsumerConfig`. It used to pass validation
   and make `ConsumeBatch()` throw.
+- A consumer with `EnableRetryOnFailure` no longer reads the next record when an interceptor throws.
+  With `EnableInterceptorExceptionPropagation` on, the exception was retried by reading again, so the
+  record the interceptor rejected was skipped.
 
 ## 2.1.0
 

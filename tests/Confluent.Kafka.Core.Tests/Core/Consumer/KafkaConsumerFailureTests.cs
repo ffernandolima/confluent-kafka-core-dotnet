@@ -219,6 +219,38 @@ namespace Confluent.Kafka.Core.Tests.Core.Consumer
             _mockUnderlyingConsumer.Verify(underlyingConsumer => underlyingConsumer.Consume(It.IsAny<int>()), Times.Exactly(2));
         }
 
+        [Fact]
+        public void Consume_WhenAnInterceptorThrows_DoesNotReadTheNextRecord()
+        {
+            // Arrange
+            _mockUnderlyingConsumer
+                .SetupSequence(underlyingConsumer => underlyingConsumer.Consume(It.IsAny<int>()))
+                .Returns(CreateConsumeResult(offset: 7))
+                .Returns(CreateConsumeResult(offset: 8));
+
+            var mockInterceptor = new Mock<IKafkaConsumerInterceptor<Null, string>>();
+
+            mockInterceptor
+                .Setup(interceptor => interceptor.OnConsume(It.IsAny<IKafkaConsumerInterceptorContext<Null, string>>()))
+                .Throws(new InvalidOperationException("Interception failed."));
+
+            using var consumer = CreateConsumer(
+                consumerConfig =>
+                {
+                    consumerConfig.EnableRetryOnFailure = true;
+                    consumerConfig.EnableInterceptorExceptionPropagation = true;
+                },
+                builder => builder
+                    .WithRetryHandler(CreateRetryHandler())
+                    .WithInterceptor(mockInterceptor.Object));
+
+            // Act
+            Assert.Throws<InvalidOperationException>(() => consumer.Consume(millisecondsTimeout: 100));
+
+            // Assert
+            _mockUnderlyingConsumer.Verify(underlyingConsumer => underlyingConsumer.Consume(It.IsAny<int>()), Times.Once);
+        }
+
         #region Helpers
 
         private IKafkaConsumer<Null, string> CreateConsumer(
