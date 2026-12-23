@@ -1,4 +1,8 @@
-﻿using Confluent.Kafka.Core.RequestReply;
+﻿using Confluent.Kafka.Core.Consumer;
+using Confluent.Kafka.Core.Hosting;
+using Confluent.Kafka.Core.Hosting.Retry;
+using Confluent.Kafka.Core.Producer;
+using Confluent.Kafka.Core.RequestReply;
 using Confluent.Kafka.Core.Retry.Polly;
 using Confluent.Kafka.Core.Serialization.ProtobufNet;
 using Xunit;
@@ -16,6 +20,30 @@ namespace Confluent.Kafka.Core.Tests.Mirrors
         public void PollyRetryHandlerOptions_IsFullyMirrored()
         {
             MirrorAssert.IsComplete(typeof(PollyRetryHandlerOptions), typeof(IPollyRetryHandlerOptionsBuilder));
+        }
+
+        [Fact]
+        public void KafkaConsumerConfig_IsFullyMirrored()
+        {
+            MirrorAssert.IsComplete(typeof(KafkaConsumerConfig), typeof(IKafkaConsumerConfigBuilder), typeof(IKafkaConsumerConfig));
+        }
+
+        [Fact]
+        public void KafkaProducerConfig_IsFullyMirrored()
+        {
+            MirrorAssert.IsComplete(typeof(KafkaProducerConfig), typeof(IKafkaProducerConfigBuilder), typeof(IKafkaProducerConfig));
+        }
+
+        [Fact]
+        public void KafkaConsumerWorkerConfig_IsFullyMirrored()
+        {
+            MirrorAssert.IsComplete(typeof(KafkaConsumerWorkerConfig), typeof(IKafkaConsumerWorkerConfigBuilder), typeof(IKafkaConsumerWorkerConfig));
+        }
+
+        [Fact]
+        public void KafkaRetryConsumerWorkerConfig_IsFullyMirrored()
+        {
+            MirrorAssert.IsComplete(typeof(KafkaRetryConsumerWorkerConfig), typeof(IKafkaRetryConsumerWorkerConfigBuilder), typeof(IKafkaRetryConsumerWorkerConfig));
         }
 
         [Fact]

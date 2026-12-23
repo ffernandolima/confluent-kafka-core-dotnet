@@ -84,6 +84,12 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             return this;
         }
 
+        public IKafkaConsumerWorkerConfigBuilder WithEnableMessageOrderGuarantee(bool enableMessageOrderGuarantee)
+        {
+            AppendAction(config => config.EnableMessageOrderGuarantee = enableMessageOrderGuarantee);
+            return this;
+        }
+
         public IKafkaConsumerWorkerConfigBuilder WithEmptyTopicDelay(TimeSpan emptyTopicDelay)
         {
             AppendAction(config => config.EmptyTopicDelay = emptyTopicDelay);
