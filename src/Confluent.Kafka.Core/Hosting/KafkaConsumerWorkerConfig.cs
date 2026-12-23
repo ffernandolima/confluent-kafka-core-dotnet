@@ -1,4 +1,6 @@
-﻿using Confluent.Kafka.Core.Hosting.Internal;
+﻿using Confluent.Kafka.Core.Consumer;
+using Confluent.Kafka.Core.Consumer.Internal;
+using Confluent.Kafka.Core.Hosting.Internal;
 using Confluent.Kafka.Core.Idempotency.Internal;
 using Confluent.Kafka.Core.Producer.Internal;
 using Confluent.Kafka.Core.Retry;
@@ -97,6 +99,16 @@ namespace Confluent.Kafka.Core.Hosting
                         $"{MessageOrderGuaranteeConstants.MessageOrderGuaranteeKeyHandler} cannot be null when {nameof(workerConfig.EnableMessageOrderGuarantee)} is enabled.",
                         [MessageOrderGuaranteeConstants.MessageOrderGuaranteeKeyHandler, nameof(workerConfig.EnableMessageOrderGuarantee)]);
                 }
+
+                // The worker polls for this long. At zero it reads nothing.
+                if (validationContext.Items.TryGetValue(KafkaConsumerConstants.ConsumerConfig, out object consumerConfig) &&
+                    consumerConfig is IKafkaConsumerConfig kafkaConsumerConfig &&
+                    kafkaConsumerConfig.DefaultTimeout <= TimeSpan.Zero)
+                {
+                    yield return new ValidationResult(
+                        $"{nameof(kafkaConsumerConfig.DefaultTimeout)} of the consumer must be greater than zero.",
+                        [nameof(kafkaConsumerConfig.DefaultTimeout)]);
+                }
             }
 
             if (workerConfig.MaxDegreeOfParallelism <= 0)
@@ -112,11 +124,23 @@ namespace Confluent.Kafka.Core.Hosting
                     $"{nameof(workerConfig.EmptyTopicDelay)} cannot be infinite.",
                     [nameof(workerConfig.EmptyTopicDelay)]);
             }
+            else if (workerConfig.EmptyTopicDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.EmptyTopicDelay)} cannot be negative.",
+                    [nameof(workerConfig.EmptyTopicDelay)]);
+            }
 
             if (workerConfig.NotEmptyTopicDelay == Timeout.InfiniteTimeSpan)
             {
                 yield return new ValidationResult(
                     $"{nameof(workerConfig.NotEmptyTopicDelay)} cannot be infinite.",
+                    [nameof(workerConfig.NotEmptyTopicDelay)]);
+            }
+            else if (workerConfig.NotEmptyTopicDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.NotEmptyTopicDelay)} cannot be negative.",
                     [nameof(workerConfig.NotEmptyTopicDelay)]);
             }
 
@@ -126,6 +150,12 @@ namespace Confluent.Kafka.Core.Hosting
                     $"{nameof(workerConfig.UnavailableProcessingSlotsDelay)} cannot be infinite.",
                     [nameof(workerConfig.UnavailableProcessingSlotsDelay)]);
             }
+            else if (workerConfig.UnavailableProcessingSlotsDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.UnavailableProcessingSlotsDelay)} cannot be negative.",
+                    [nameof(workerConfig.UnavailableProcessingSlotsDelay)]);
+            }
 
             if (workerConfig.ExceptionDelay == Timeout.InfiniteTimeSpan)
             {
@@ -133,11 +163,23 @@ namespace Confluent.Kafka.Core.Hosting
                     $"{nameof(workerConfig.ExceptionDelay)} cannot be infinite.",
                     [nameof(workerConfig.ExceptionDelay)]);
             }
+            else if (workerConfig.ExceptionDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.ExceptionDelay)} cannot be negative.",
+                    [nameof(workerConfig.ExceptionDelay)]);
+            }
 
             if (workerConfig.PendingProcessingDelay == Timeout.InfiniteTimeSpan)
             {
                 yield return new ValidationResult(
                     $"{nameof(workerConfig.PendingProcessingDelay)} cannot be infinite.",
+                    [nameof(workerConfig.PendingProcessingDelay)]);
+            }
+            else if (workerConfig.PendingProcessingDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.PendingProcessingDelay)} cannot be negative.",
                     [nameof(workerConfig.PendingProcessingDelay)]);
             }
         }

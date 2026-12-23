@@ -170,6 +170,13 @@ namespace Confluent.Kafka.Core.Consumer
                     $"{nameof(consumerConfig.DefaultTimeout)} cannot be infinite.",
                     [nameof(consumerConfig.DefaultTimeout)]);
             }
+
+            if (consumerConfig.DefaultBatchSize <= 0)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(consumerConfig.DefaultBatchSize)} cannot be less than or equal to zero.",
+                    [nameof(consumerConfig.DefaultBatchSize)]);
+            }
         }
 
         #endregion IValidatableObject Members

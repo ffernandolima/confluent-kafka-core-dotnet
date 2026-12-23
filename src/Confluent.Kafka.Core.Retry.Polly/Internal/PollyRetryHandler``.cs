@@ -27,6 +27,13 @@ namespace Confluent.Kafka.Core.Retry.Polly.Internal
             _logger = loggerFactory.CreateLogger(options.EnableLogging, DefaultRetryHandlerType);
             _policyBuilder = Policy.Handle<Exception>(ShouldHandle);
             _options = options;
+
+            var unresolvedExceptionTypeFilters = options.RetrySpecification!.UnresolvedExceptionTypeFilters;
+
+            if (unresolvedExceptionTypeFilters.Count > 0)
+            {
+                _logger.LogExceptionTypeFiltersUnresolved(string.Join(", ", unresolvedExceptionTypeFilters));
+            }
         }
 
         public void Handle(

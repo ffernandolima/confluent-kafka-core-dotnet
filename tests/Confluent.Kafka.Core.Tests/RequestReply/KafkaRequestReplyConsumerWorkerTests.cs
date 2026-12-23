@@ -1,4 +1,5 @@
 ﻿using Confluent.Kafka.Core.Hosting;
+using Confluent.Kafka.Core.Idempotency;
 using Confluent.Kafka.Core.Producer;
 using Confluent.Kafka.Core.RequestReply;
 using Confluent.Kafka.Core.RequestReply.Internal;
@@ -304,6 +305,100 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
         }
 
         [Fact]
+        public async Task ExecuteAsync_ForADuplicateThatIdempotencySuppressed_RepliesWithAnErrorAndSkipsTheHandler()
+        {
+            // Arrange
+            var replyHandler = new DelegateReplyHandler(_ => "answer");
+
+            using var worker = CreateBuilder(replyHandler)
+                .WithIdempotencyHandler(CreateIdempotencyHandler(isFirstDelivery: false))
+                .WithWorkerConfiguration(worker => worker.WithEnableIdempotency(true))
+                .Build();
+
+            // Act
+            var offset = await RunAsync(worker, async () =>
+            {
+                var requestOffset = _requestConsumer.Send("duplicate", CreateRequestHeaders(correlationId: "the-correlation-id"));
+
+                await WaitUntilAsync(() => _replies.Count == 1 && _requestConsumer.IsCommitted(requestOffset));
+
+                return requestOffset;
+            });
+
+            // Assert
+            var (reply, _) = Assert.Single(_replies);
+
+            Assert.Equal(
+                "KafkaDuplicateRequestException: The request was already received and is not processed again.",
+                ToText(reply.Headers.GetLastBytes("X-Reply-Error")));
+
+            Assert.Equal("the-correlation-id", ToText(reply.Headers.GetLastBytes("X-Correlation-Id")));
+            Assert.Equal(0, replyHandler.Calls);
+
+            Assert.True(_requestConsumer.IsCommitted(offset));
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_ForADuplicateThatDidNotAskForAReplyOrHasExpired_RepliesNothing()
+        {
+            // Arrange
+            var replyHandler = new DelegateReplyHandler(_ => "answer");
+
+            using var worker = CreateBuilder(replyHandler)
+                .WithIdempotencyHandler(CreateIdempotencyHandler(isFirstDelivery: false))
+                .WithWorkerConfiguration(worker => worker.WithEnableIdempotency(true))
+                .Build();
+
+            var now = DateTimeOffset.UtcNow;
+
+            // Act
+            await RunAsync(worker, async () =>
+            {
+                var fireAndForget = _requestConsumer.Send("duplicate", []);
+                var expired = _requestConsumer.Send("duplicate", CreateRequestHeaders(replyExpiresAt: ToUnixMilliseconds(now.AddHours(-1))));
+
+                await WaitUntilAsync(() => _requestConsumer.IsCommitted(fireAndForget) && _requestConsumer.IsCommitted(expired));
+
+                return expired;
+            });
+
+            // Assert
+            Assert.Equal(0, replyHandler.Calls);
+            Assert.Empty(_replies);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WhenTheDuplicateErrorReplyCannotBeProduced_KeepsTheRequestAsProcessed()
+        {
+            // Arrange
+            _produceReply = () => Task.FromException<DeliveryResult<byte[], string>>(new KafkaException(ErrorCode.Local_UnknownTopic));
+
+            var replyHandler = new DelegateReplyHandler(_ => "answer");
+
+            using var worker = CreateBuilder(replyHandler)
+                .WithIdempotencyHandler(CreateIdempotencyHandler(isFirstDelivery: false))
+                .WithWorkerConfiguration(worker => worker.WithEnableIdempotency(true))
+                .Build();
+
+            // Act
+            var offset = await RunAsync(worker, async () =>
+            {
+                var requestOffset = _requestConsumer.Send("duplicate", CreateRequestHeaders());
+
+                await WaitUntilAsync(() => _requestConsumer.IsCommitted(requestOffset));
+
+                return requestOffset;
+            });
+
+            // Assert
+            Assert.True(_requestConsumer.IsCommitted(offset));
+            Assert.Equal(0, replyHandler.Calls);
+            Assert.Single(_replies);
+
+            _mockLogger.VerifyLog(LogLevel.Error, Times.Once());
+        }
+
+        [Fact]
         public async Task ExecuteAsync_AnswersABurstWellInsideTheDefaultReplyTimeout()
         {
             // Arrange
@@ -386,6 +481,17 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             => new KafkaReplierBuilder<string>()
                 .WithProducer(_mockReplyProducer.Object)
                 .Build();
+
+        private static IIdempotencyHandler<string, string> CreateIdempotencyHandler(bool isFirstDelivery)
+        {
+            var mockIdempotencyHandler = new Mock<IIdempotencyHandler<string, string>>();
+
+            mockIdempotencyHandler
+                .Setup(handler => handler.TryHandleAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(isFirstDelivery);
+
+            return mockIdempotencyHandler.Object;
+        }
 
         private IKafkaRequestReplyConsumerWorkerBuilder<string, string, string> CreateBuilder(IKafkaReplyHandler<string, string, string> replyHandler)
             => new KafkaRequestReplyConsumerWorkerBuilder<string, string, string>()

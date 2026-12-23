@@ -19,21 +19,15 @@ To install the package and start integrating with OpenTelemetry:
 dotnet add package Confluent.Kafka.Core.OpenTelemetry
 ```
 
+The package references `OpenTelemetry.Api` only. It adds `AddKafkaCoreInstrumentation` to `TracerProviderBuilder` and to `MeterProviderBuilder`, and nothing else. The activities and the metrics are produced by `Confluent.Kafka.Core`, so that package is required as well.
+
+The samples below also call `AddOpenTelemetry()`, `WithTracing` and `WithMetrics`. Those are not part of this package: the samples assume that the OpenTelemetry hosting package is already referenced by your application.
+
 ### Usage and Custom Enrichment :jigsaw:
 
-To enable distributed tracing, call the `AddKafkaDiagnostics` method while registering Kafka Core services into the Microsoft built-in container. Below are some examples:
+Distributed tracing needs no call of its own. `AddKafka` registers the diagnostics services, and `EnableDiagnostics` is `true` by default on producers, consumers and workers. Activities are created as soon as something listens to the `Confluent.Kafka.Core` source. Setting `EnableDiagnostics` to `false` on a producer, consumer or worker turns tracing off for it.
 
-```C#
-// Web
-var builder = WebApplication.CreateBuilder(args);
-
-// Non-Web
-var builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.AddKafka(builder => builder.AddKafkaDiagnostics());
-```
-
-The tracing can be customized by using options to add custom tags. Here's an example:
+`AddKafkaDiagnostics` is only needed to customize the tracing by using options to add custom tags. Here's an example:
 
 ```C#
 // Web
@@ -43,13 +37,15 @@ var builder = WebApplication.CreateBuilder(args);
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddKafka(builder => 
-    builder.AddKafkaDiagnostics(builder =>
+    builder.AddKafkaDiagnostics((_, builder) =>
         builder.WithConsumptionEnrichment((activity, context) => 
             activity.SetTag("custom-consumption-tag", "consumption-value"))
              /*.With...*/)); // Additional options can be added here
 ```
 
 While it's not required to add custom tags, the options provided can be used to enhance tracings with additional information.
+
+The first parameter of the callback is the `IServiceProvider`. Only the first registration of the diagnostics services is kept, and every `AddKafka` call registers the default ones when it ends. Call `AddKafkaDiagnostics` inside your first `AddKafka` call, or the options are ignored.
 
 To integrate with OpenTelemetry:
 
@@ -75,28 +71,28 @@ The library follows the OpenTelemetry semantic conventions for messaging, **v1.4
 > The messaging conventions are still marked *Development* upstream, so these attribute names may
 > change again in a future release.
 
-Spans are named `{operation} {topic}` — for example `publish orders`, `receive orders`,
+Spans are named `{operation} {topic}`, for example `publish orders`, `receive orders`,
 `process orders`. Producing and processing use the `Producer` and `Consumer` activity kinds; a
 pull-based receive uses `Client`, as the conventions require.
 
 Attributes emitted:
 
-| Attribute | Notes |
-|---|---|
-| `messaging.system` | always `kafka` |
-| `messaging.operation.name` | `publish`, `receive` or `process` |
-| `messaging.operation.type` | `send`, `receive` or `process` — note publishing maps to `send` |
-| `messaging.client.id` | your configured `ClientId`, or `rdkafka` when unset |
-| `messaging.destination.name` | topic |
-| `messaging.destination.partition.id` | partition, as a string |
-| `messaging.consumer.group.name` | consumers only |
-| `messaging.message.id` | when a message id handler is configured |
-| `messaging.message.body.size` | |
-| `messaging.kafka.offset` | |
-| `messaging.kafka.message.key` | when the message has a key |
-| `messaging.kafka.message.tombstone` | only when `true` |
-| `server.address`, `server.port` | first bootstrap server |
-| `error.type` | on failure only |
+| Attribute                            | Notes                                                      |
+|--------------------------------------|------------------------------------------------------------|
+| `messaging.system`                   | always `kafka`                                             |
+| `messaging.operation.name`           | `publish`, `receive` or `process`                          |
+| `messaging.operation.type`           | `send`, `receive` or `process`. Publishing maps to `send`. |
+| `messaging.client.id`                | your configured `ClientId`, or `rdkafka` when unset        |
+| `messaging.destination.name`         | topic                                                      |
+| `messaging.destination.partition.id` | partition, as a string                                     |
+| `messaging.consumer.group.name`      | consumers only                                             |
+| `messaging.message.id`               | when a message id handler is configured                    |
+| `messaging.message.body.size`        |                                                            |
+| `messaging.kafka.offset`             |                                                            |
+| `messaging.kafka.message.key`        | when the message has a key                                 |
+| `messaging.kafka.message.tombstone`  | only when `true`                                           |
+| `server.address`, `server.port`      | first bootstrap server                                     |
+| `error.type`                         | on failure only                                            |
 
 Exceptions are recorded as span events rather than attributes.
 
@@ -121,12 +117,12 @@ tracing and metrics together.
 The library emits all four metrics defined by the messaging conventions, following
 [messaging-metrics.md](https://github.com/open-telemetry/semantic-conventions/blob/v1.44.0/docs/messaging/messaging-metrics.md):
 
-| Metric | Instrument | Unit | Recorded on |
-|---|---|---|---|
-| `messaging.client.operation.duration` | Histogram | `s` | producing and consuming |
-| `messaging.process.duration` | Histogram | `s` | worker processing |
-| `messaging.client.sent.messages` | Counter | `{message}` | producing |
-| `messaging.client.consumed.messages` | Counter | `{message}` | consuming |
+| Metric                                | Instrument | Unit        | Recorded on             |
+|---------------------------------------|------------|-------------|-------------------------|
+| `messaging.client.operation.duration` | Histogram  | `s`         | producing and consuming |
+| `messaging.process.duration`          | Histogram  | `s`         | worker processing       |
+| `messaging.client.sent.messages`      | Counter    | `{message}` | producing               |
+| `messaging.client.consumed.messages`  | Counter    | `{message}` | consuming               |
 
 Attributes are a subset of the span attributes: `messaging.system`, `messaging.operation.name`,
 `messaging.operation.type`, `messaging.consumer.group.name` (consumers), `messaging.destination.name`,
@@ -149,4 +145,4 @@ handler if you need it today.
 - [Microsoft Distributed Tracing Documentation](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing)
 
 | [Go Back](/docs/Usage.md) |
-|---------------------------|  
+|---------------------------|

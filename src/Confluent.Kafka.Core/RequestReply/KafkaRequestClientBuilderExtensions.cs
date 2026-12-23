@@ -53,22 +53,12 @@ namespace Confluent.Kafka.Core.RequestReply
                 {
                     configureConsumer?.Invoke(builder);
 
-                    try
+                    builder.WithDefaultConsumerConfiguration(builder =>
                     {
-                        builder.WithConsumerConfiguration(builder =>
-                        {
-                            builder.WithEnableAutoCommit(false);
-                            builder.WithCommitAfterConsuming(false);
-                            builder.WithEnableAutoOffsetStore(false);
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        if (ex is not InvalidOperationException ioex || ioex.Message != "Consumer may not be configured more than once.")
-                        {
-                            throw;
-                        }
-                    }
+                        builder.WithEnableAutoCommit(false);
+                        builder.WithCommitAfterConsuming(false);
+                        builder.WithEnableAutoOffsetStore(false);
+                    });
                 },
                 consumerKey);
 

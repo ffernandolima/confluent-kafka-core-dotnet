@@ -1,12 +1,12 @@
-﻿using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Confluent.Kafka.Core.Hosting.Retry;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Linq;
 
-namespace Confluent.Kafka.Core.Hosting.Retry
+namespace Microsoft.Extensions.DependencyInjection
 {
     public static class KafkaRetryConsumerWorkerServiceCollectionExtensions
     {

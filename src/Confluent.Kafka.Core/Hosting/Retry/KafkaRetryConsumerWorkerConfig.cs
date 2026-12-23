@@ -1,4 +1,6 @@
-﻿using Confluent.Kafka.Core.Hosting.Retry.Internal;
+﻿using Confluent.Kafka.Core.Consumer;
+using Confluent.Kafka.Core.Consumer.Internal;
+using Confluent.Kafka.Core.Hosting.Retry.Internal;
 using Confluent.Kafka.Core.Idempotency.Internal;
 using Confluent.Kafka.Core.Mapping.Internal;
 using Confluent.Kafka.Core.Producer.Internal;
@@ -102,6 +104,16 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                         $"{KafkaProducerConstants.DeadLetterProducer} cannot be null when {nameof(workerConfig.EnableDeadLetterTopic)} is enabled.",
                         [KafkaProducerConstants.DeadLetterProducer, nameof(workerConfig.EnableDeadLetterTopic)]);
                 }
+
+                // The worker polls for this long. At zero it reads nothing.
+                if (validationContext.Items.TryGetValue(KafkaConsumerConstants.ConsumerConfig, out object consumerConfig) &&
+                    consumerConfig is IKafkaConsumerConfig kafkaConsumerConfig &&
+                    kafkaConsumerConfig.DefaultTimeout <= TimeSpan.Zero)
+                {
+                    yield return new ValidationResult(
+                        $"{nameof(kafkaConsumerConfig.DefaultTimeout)} of the consumer must be greater than zero.",
+                        [nameof(kafkaConsumerConfig.DefaultTimeout)]);
+                }
             }
 
             if (workerConfig.MaxDegreeOfParallelism <= 0)
@@ -111,10 +123,23 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                     [nameof(workerConfig.MaxDegreeOfParallelism)]);
             }
 
+            if (workerConfig.RetryCount < 0)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.RetryCount)} cannot be less than zero.",
+                    [nameof(workerConfig.RetryCount)]);
+            }
+
             if (workerConfig.EmptyTopicDelay == Timeout.InfiniteTimeSpan)
             {
                 yield return new ValidationResult(
                     $"{nameof(workerConfig.EmptyTopicDelay)} cannot be infinite.",
+                    [nameof(workerConfig.EmptyTopicDelay)]);
+            }
+            else if (workerConfig.EmptyTopicDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.EmptyTopicDelay)} cannot be negative.",
                     [nameof(workerConfig.EmptyTopicDelay)]);
             }
 
@@ -124,11 +149,23 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                     $"{nameof(workerConfig.NotEmptyTopicDelay)} cannot be infinite.",
                     [nameof(workerConfig.NotEmptyTopicDelay)]);
             }
+            else if (workerConfig.NotEmptyTopicDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.NotEmptyTopicDelay)} cannot be negative.",
+                    [nameof(workerConfig.NotEmptyTopicDelay)]);
+            }
 
             if (workerConfig.UnavailableProcessingSlotsDelay == Timeout.InfiniteTimeSpan)
             {
                 yield return new ValidationResult(
                     $"{nameof(workerConfig.UnavailableProcessingSlotsDelay)} cannot be infinite.",
+                    [nameof(workerConfig.UnavailableProcessingSlotsDelay)]);
+            }
+            else if (workerConfig.UnavailableProcessingSlotsDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.UnavailableProcessingSlotsDelay)} cannot be negative.",
                     [nameof(workerConfig.UnavailableProcessingSlotsDelay)]);
             }
 
@@ -138,6 +175,12 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                     $"{nameof(workerConfig.ExceptionDelay)} cannot be infinite.",
                     [nameof(workerConfig.ExceptionDelay)]);
             }
+            else if (workerConfig.ExceptionDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.ExceptionDelay)} cannot be negative.",
+                    [nameof(workerConfig.ExceptionDelay)]);
+            }
 
             if (workerConfig.PendingProcessingDelay == Timeout.InfiniteTimeSpan)
             {
@@ -145,11 +188,23 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                     $"{nameof(workerConfig.PendingProcessingDelay)} cannot be infinite.",
                     [nameof(workerConfig.PendingProcessingDelay)]);
             }
+            else if (workerConfig.PendingProcessingDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.PendingProcessingDelay)} cannot be negative.",
+                    [nameof(workerConfig.PendingProcessingDelay)]);
+            }
 
             if (workerConfig.RetryTopicDelay == Timeout.InfiniteTimeSpan)
             {
                 yield return new ValidationResult(
                     $"{nameof(workerConfig.RetryTopicDelay)} cannot be infinite.",
+                    [nameof(workerConfig.RetryTopicDelay)]);
+            }
+            else if (workerConfig.RetryTopicDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.RetryTopicDelay)} cannot be negative.",
                     [nameof(workerConfig.RetryTopicDelay)]);
             }
         }

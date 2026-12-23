@@ -13,6 +13,7 @@ using Confluent.Kafka.Core.Producer;
 using Confluent.Kafka.Core.Producer.Internal;
 using Confluent.Kafka.Core.Retry;
 using Confluent.Kafka.Core.Retry.Internal;
+using Confluent.Kafka.Core.Serialization.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -218,6 +219,7 @@ namespace Confluent.Kafka.Core.Hosting.Retry
             WorkerConfig.ValidateAndThrow<KafkaRetryConsumerWorkerConfigException>(
                 new ValidationContext(WorkerConfig, new Dictionary<object, object>
                 {
+                    [KafkaConsumerConstants.ConsumerConfig] = _consumer?.Options?.ConsumerConfig,
                     [KafkaIdempotencyConstants.IdempotencyHandler] = _idempotencyHandler,
                     [KafkaProducerConstants.DeadLetterProducer] = _deadLetterProducer,
                     [KafkaRetryConstants.RetryHandler] = _retryHandler
@@ -248,6 +250,8 @@ namespace Confluent.Kafka.Core.Hosting.Retry
 #else
                 ));
 #endif
+            ValidateSerializersAndThrow();
+
             LoggerFactory ??= ServiceProvider?.GetService<ILoggerFactory>();
 
             _diagnosticsManager = KafkaDiagnosticsManagerFactory.Instance.GetOrCreateDiagnosticsManager(
@@ -297,6 +301,48 @@ namespace Confluent.Kafka.Core.Hosting.Retry
         }
 
         #endregion Internal Methods
+
+        #region Private Methods
+
+        private void ValidateSerializersAndThrow()
+        {
+            if (!WorkerConfig.EnableDeadLetterTopic)
+            {
+                return;
+            }
+
+            var validationResults = new List<ValidationResult>();
+
+            // A dead letter message carries the key and the value of the failed message as bytes,
+            // written by serializers derived from the consumer's deserializers. Without one, that
+            // part of the message would be produced as null.
+            if (_consumer.Options!.KeyDeserializer.ToSerializer<byte[]>() is null)
+            {
+                validationResults.Add(
+                    new ValidationResult(
+                        $"A key serializer cannot be derived from the {nameof(IKafkaConsumerOptions<byte[], KafkaMetadataMessage>.KeyDeserializer)} of the consumer, " +
+                        $"which {nameof(WorkerConfig.EnableDeadLetterTopic)} requires. " +
+                        "Use a deserializer that is also a serializer.",
+                        [nameof(IKafkaConsumerOptions<byte[], KafkaMetadataMessage>.KeyDeserializer)]));
+            }
+
+            if (_consumer.Options!.ValueDeserializer.ToSerializer<KafkaMetadataMessage>() is null)
+            {
+                validationResults.Add(
+                    new ValidationResult(
+                        $"A value serializer cannot be derived from the {nameof(IKafkaConsumerOptions<byte[], KafkaMetadataMessage>.ValueDeserializer)} of the consumer, " +
+                        $"which {nameof(WorkerConfig.EnableDeadLetterTopic)} requires. " +
+                        "Use a deserializer that is also a serializer.",
+                        [nameof(IKafkaConsumerOptions<byte[], KafkaMetadataMessage>.ValueDeserializer)]));
+            }
+
+            if (validationResults.Count > 0)
+            {
+                throw new KafkaRetryConsumerWorkerConfigException(validationResults);
+            }
+        }
+
+        #endregion Private Methods
 
         #region Public Methods
 

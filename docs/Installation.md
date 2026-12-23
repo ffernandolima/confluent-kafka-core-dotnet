@@ -13,7 +13,7 @@
    **Note:** This package does not need to be installed directly, as it will be included with the other packages. It provides the interfaces and abstractions used throughout the Kafka Core library.
 
 3. **Confluent.Kafka.Core.Idempotency.Redis**  
-   For implementing idempotency using Redis as the backing store. This helps ensure that messages are processed only once (Idempotent Consumer).
+   For skipping messages whose id was already seen, using Redis as the backing store (Idempotent Consumer). The [Idempotency](/docs/Idempotency/RedisIdempotency.md) page describes what the check covers and where it stops.
    ```bash
    dotnet add package Confluent.Kafka.Core.Idempotency.Redis
    ```
@@ -73,10 +73,13 @@ Every package targets `netstandard2.0`, `netstandard2.1`, `net8.0`, `net9.0` and
 Projects on .NET 8 or later resolve a matching target directly. Older runtimes that support .NET
 Standard 2.0, including .NET Framework 4.6.2 and above, resolve the `netstandard2.0` target instead.
 
+Kafka Core is built against `Confluent.Kafka` 2.15.0, which comes in as a dependency of `Confluent.Kafka.Core.Abstractions`.
+
 ### Additional Notes :spiral_notepad:
+- Packages 3 to 11 are add-ons to `Confluent.Kafka.Core` and do not install it. Add `Confluent.Kafka.Core` next to any of them.
 - Ensure you have the .NET SDK installed on your machine to run these commands.
 - You can also install these packages using the NuGet Package Manager in Visual Studio by searching for each package name.
 - After installation, you can start integrating these packages into your Kafka-related .NET project.
 
 | [Go Back](/README.md) |
-|-----------------------| 
+|-----------------------|

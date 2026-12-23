@@ -1,4 +1,5 @@
-﻿using Confluent.Kafka.Core.Threading.Internal;
+﻿using Confluent.Kafka.Core.Internal;
+using Confluent.Kafka.Core.Threading.Internal;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
@@ -11,7 +12,7 @@ namespace Confluent.Kafka.Core.Threading
         public IEnumerable<ValidationResult> Results { get; }
 
         public AsyncLockOptionsException(IEnumerable<ValidationResult> results)
-            : base(ExceptionMessage)
+            : base(results.ToExceptionMessage(ExceptionMessage))
         {
             Results = results ?? [];
         }
