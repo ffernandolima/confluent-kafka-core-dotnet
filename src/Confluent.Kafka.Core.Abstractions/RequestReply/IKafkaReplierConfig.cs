@@ -5,6 +5,9 @@ namespace Confluent.Kafka.Core.RequestReply
 {
     public interface IKafkaReplierConfig : IValidatableObject
     {
+        /// <summary>
+        /// The names of the protocol headers. They have to match the ones the requester uses.
+        /// </summary>
         KafkaReplyHeaderNames HeaderNames { get; }
 
         /// <summary>

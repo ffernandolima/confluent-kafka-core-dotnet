@@ -33,8 +33,14 @@ namespace Confluent.Kafka.Core.RequestReply
         /// </summary>
         TimeSpan ReadyTimeout { get; }
 
+        /// <summary>
+        /// The names of the protocol headers. They have to match the ones the responder uses.
+        /// </summary>
         KafkaReplyHeaderNames HeaderNames { get; }
 
+        /// <summary>
+        /// Whether the client writes logs.
+        /// </summary>
         bool EnableLogging { get; }
     }
 }

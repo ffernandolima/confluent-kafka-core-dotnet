@@ -14,6 +14,9 @@ namespace Confluent.Kafka.Core.RequestReply
         /// </summary>
         public string ReplyError { get; }
 
+        /// <summary>
+        /// Creates the exception from the failure text a reply carried.
+        /// </summary>
         public KafkaReplyException(string replyError)
             : base($"The request was answered with a failure: {replyError}")
         {

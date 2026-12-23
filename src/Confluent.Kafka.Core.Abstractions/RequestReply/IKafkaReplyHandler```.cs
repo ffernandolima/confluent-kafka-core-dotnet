@@ -9,6 +9,10 @@ namespace Confluent.Kafka.Core.RequestReply
     /// </summary>
     public interface IKafkaReplyHandler<TKey, TValue, TReply>
     {
+        /// <summary>
+        /// Processes the request and returns the reply. An exception thrown here reaches the caller
+        /// as a <see cref="KafkaReplyException"/>, once the blocking retries are exhausted.
+        /// </summary>
         Task<TReply> HandleAsync(ConsumeResult<TKey, TValue> consumeResult, CancellationToken cancellationToken);
     }
 }
