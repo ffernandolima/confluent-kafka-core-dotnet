@@ -41,8 +41,9 @@ namespace Confluent.Kafka.Core.RequestReply
                 yield return validationResult;
             }
 
-            if (replierConfig.RequestExpiryTolerance is { } requestExpiryTolerance &&
-                (requestExpiryTolerance == Timeout.InfiniteTimeSpan || requestExpiryTolerance < TimeSpan.Zero))
+            if (replierConfig.RequestExpiryTolerance is not null &&
+                (replierConfig.RequestExpiryTolerance.Value == Timeout.InfiniteTimeSpan ||
+                 replierConfig.RequestExpiryTolerance.Value < TimeSpan.Zero))
             {
                 yield return new ValidationResult(
                     $"{nameof(replierConfig.RequestExpiryTolerance)} must be finite and cannot be negative.",

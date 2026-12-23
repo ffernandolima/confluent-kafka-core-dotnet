@@ -64,10 +64,12 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
         {
             CheckDisposed();
 
-            if (requestHeaders is null || _config.RequestExpiryTolerance is not { } requestExpiryTolerance)
+            if (requestHeaders is null || _config.RequestExpiryTolerance is null)
             {
                 return false;
             }
+
+            var requestExpiryTolerance = _config.RequestExpiryTolerance.Value;
 
             if (!TryGetHeader(requestHeaders, _config.HeaderNames.ReplyExpiresAt, out var rawExpiresAt) ||
                 !long.TryParse(rawExpiresAt, NumberStyles.Integer, CultureInfo.InvariantCulture, out var expiresAt) ||
