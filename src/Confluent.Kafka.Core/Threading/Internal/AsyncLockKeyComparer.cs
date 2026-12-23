@@ -8,6 +8,9 @@ namespace Confluent.Kafka.Core.Threading.Internal
     /// </summary>
     internal sealed class AsyncLockKeyComparer : IEqualityComparer<object>
     {
+        private const int FnvOffsetBasis = unchecked((int)2166136261);
+        private const int FnvPrime = 16777619;
+
         public static readonly AsyncLockKeyComparer Instance = new();
 
         private AsyncLockKeyComparer()
@@ -32,12 +35,11 @@ namespace Confluent.Kafka.Core.Threading.Internal
 
             unchecked
             {
-                // FNV-1a.
-                var hashCode = (int)2166136261;
+                var hashCode = FnvOffsetBasis;
 
                 foreach (var value in bytes)
                 {
-                    hashCode = (hashCode ^ value) * 16777619;
+                    hashCode = (hashCode ^ value) * FnvPrime;
                 }
 
                 return hashCode;
