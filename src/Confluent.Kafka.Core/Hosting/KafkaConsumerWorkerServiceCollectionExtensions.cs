@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Linq;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
@@ -23,6 +24,11 @@ namespace Microsoft.Extensions.DependencyInjection
             {
                 throw new ArgumentNullException(nameof(configureWorker));
             }
+
+            var workerAlreadyRegistered = services.Any(descriptor =>
+                descriptor.IsKeyedService &&
+                descriptor.ServiceType == typeof(IKafkaConsumerWorker<TKey, TValue>) &&
+                Equals(descriptor.ServiceKey, workerKey));
 
             services.TryAddKeyedSingleton(workerKey, (serviceProvider, _) =>
             {
@@ -58,19 +64,20 @@ namespace Microsoft.Extensions.DependencyInjection
                             return consumerService;
                         }));
             }
-            else
+            else if (!workerAlreadyRegistered)
             {
-                services.TryAddEnumerable(
-                    ServiceDescriptor.KeyedSingleton<IHostedService, KafkaConsumerService<TKey, TValue>>(
-                        workerKey,
-                        (serviceProvider, _) =>
-                        {
-                            var consumerWorker = serviceProvider.GetRequiredKeyedService<IKafkaConsumerWorker<TKey, TValue>>(workerKey);
+                // The host only starts hosted services registered without a key, so the service is
+                // registered that way and resolves its keyed worker itself. It is added once per
+                // key: a repeated call must not make the host run the same worker twice.
+                services.AddSingleton<IHostedService>(
+                    serviceProvider =>
+                    {
+                        var consumerWorker = serviceProvider.GetRequiredKeyedService<IKafkaConsumerWorker<TKey, TValue>>(workerKey);
 
-                            var consumerService = new KafkaConsumerService<TKey, TValue>(consumerWorker);
+                        var consumerService = new KafkaConsumerService<TKey, TValue>(consumerWorker);
 
-                            return consumerService;
-                        }));
+                        return consumerService;
+                    });
             }
 
             return services;

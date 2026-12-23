@@ -57,7 +57,7 @@ builder.Services.AddKafka(builder =>
 ```
 Note: DLT will only take effect if the retry topic is not enabled. If the retry topic is enabled, the DLT should be configured through the Retry Worker configuration instead.
 
-By default, workers are going to be registered as **Singleton**.
+By default, workers are going to be registered as **Singleton**. A worker registered with a `workerKey` gets a `BackgroundService` of its own, so several workers for the same key and value types can run side by side, one per key.
 
 In this configuration, a `BackgroundService` is automatically added and started when the host starts. This worker will run in the background and handle tasks like consuming Kafka messages, ensuring that your application processes data as soon as it's available, without needing manual intervention. For more information on hosted services and background workers, refer to the official [ASP.NET Core Hosted Services documentation](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/host/hosted-services?view=aspnetcore-8.0&tabs=visual-studio).
 

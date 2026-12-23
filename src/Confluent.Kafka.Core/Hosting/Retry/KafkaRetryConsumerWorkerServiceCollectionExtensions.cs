@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Linq;
 
 namespace Confluent.Kafka.Core.Hosting.Retry
 {
@@ -23,6 +24,11 @@ namespace Confluent.Kafka.Core.Hosting.Retry
             {
                 throw new ArgumentNullException(nameof(configureWorker));
             }
+
+            var workerAlreadyRegistered = services.Any(descriptor =>
+                descriptor.IsKeyedService &&
+                descriptor.ServiceType == typeof(IKafkaRetryConsumerWorker) &&
+                Equals(descriptor.ServiceKey, workerKey));
 
             services.TryAddKeyedSingleton(workerKey, (serviceProvider, _) =>
             {
@@ -58,19 +64,20 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                             return consumerService;
                         }));
             }
-            else
+            else if (!workerAlreadyRegistered)
             {
-                services.TryAddEnumerable(
-                    ServiceDescriptor.KeyedSingleton<IHostedService, KafkaRetryConsumerService>(
-                        workerKey,
-                        (serviceProvider, _) =>
-                        {
-                            var consumerWorker = serviceProvider.GetRequiredKeyedService<IKafkaRetryConsumerWorker>(workerKey);
+                // The host only starts hosted services registered without a key, so the service is
+                // registered that way and resolves its keyed worker itself. It is added once per
+                // key: a repeated call must not make the host run the same worker twice.
+                services.AddSingleton<IHostedService>(
+                    serviceProvider =>
+                    {
+                        var consumerWorker = serviceProvider.GetRequiredKeyedService<IKafkaRetryConsumerWorker>(workerKey);
 
-                            var consumerService = new KafkaRetryConsumerService(consumerWorker);
+                        var consumerService = new KafkaRetryConsumerService(consumerWorker);
 
-                            return consumerService;
-                        }));
+                        return consumerService;
+                    });
             }
 
             return services;
