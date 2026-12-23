@@ -15,6 +15,7 @@
 - **:repeat: Customizable Blocking Retry Pattern**: Tailor your retry logic with precision, choosing from various blocking strategies that fit your specific use cases while ensuring reliable message processing. Choose from Immediate, Regular, Exponential, and more.
 - **:stop_sign: Graceful Shutdown**: Safely terminate processes without losing in-flight messages.
 - **:recycle: Idempotent Consumer Pattern**: Guarantee that message processing is safe and repeatable, preventing duplicate actions.
+- **:left_right_arrow: Request-Reply**: Send a request and await its answer, for the times a caller genuinely cannot continue without it.
 - **:outbox_tray: Support for Multiple Serializers**: Easily switch between various serialization formats based on your requirements.
 - **:scroll: Schema Registry Support**: Seamlessly integrate with schema registries for better data governance.
 - **:computer: Broad Compatibility**: Targets `netstandard2.0`, `netstandard2.1`, `net8.0`, `net9.0` and `net10.0`, so it runs on current .NET and stays reachable from older runtimes, including .NET Framework, through .NET Standard.

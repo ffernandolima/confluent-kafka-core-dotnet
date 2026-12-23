@@ -81,7 +81,7 @@ namespace Confluent.Kafka.Core.Consumer
             if (validationContext?.Items is not null)
             {
                 if (validationContext.Items.TryGetValue(KafkaSenderConstants.Sender, out object sender) &&
-                    sender is KafkaSender { Type: KafkaSenderType.Hosting })
+                    sender is KafkaSender { Type: KafkaSenderType.Hosting or KafkaSenderType.RequestReply } kafkaSender)
                 {
                     if (consumerConfig.EnableAutoCommit.GetValueOrDefault(defaultValue: true))
                     {
@@ -102,6 +102,23 @@ namespace Confluent.Kafka.Core.Consumer
                         yield return new ValidationResult(
                             $"{nameof(consumerConfig.EnableAutoOffsetStore)} must be false.",
                             [nameof(consumerConfig.EnableAutoOffsetStore)]);
+                    }
+
+                    if (kafkaSender.Type == KafkaSenderType.RequestReply)
+                    {
+                        if (consumerConfig.HasTopicSubscriptions())
+                        {
+                            yield return new ValidationResult(
+                                $"{nameof(consumerConfig.TopicSubscriptions)} must be empty.",
+                                [nameof(consumerConfig.TopicSubscriptions)]);
+                        }
+
+                        if (consumerConfig.HasPartitionAssignments())
+                        {
+                            yield return new ValidationResult(
+                                $"{nameof(consumerConfig.PartitionAssignments)} must be empty.",
+                                [nameof(consumerConfig.PartitionAssignments)]);
+                        }
                     }
 
                     yield break;

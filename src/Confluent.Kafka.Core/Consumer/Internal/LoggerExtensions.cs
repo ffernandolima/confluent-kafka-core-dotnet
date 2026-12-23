@@ -18,6 +18,11 @@ namespace Confluent.Kafka.Core.Consumer.Internal
 
         [LoggerMessage(
             Level = LogLevel.Error,
+            Message = "An exception has occurred while closing the consumer.")]
+        public static partial void LogConsumerCloseFailure(this ILogger logger, Exception exception);
+
+        [LoggerMessage(
+            Level = LogLevel.Error,
             Message = "An exception has occurred while consuming a message from the topic '{Topic}', partition [{Partition}] and offset @{Offset}. Reason: {Error}.")]
         public static partial void LogMessageConsumptionFailure(this ILogger logger, Exception exception, string topic, Partition partition, Offset offset, Error error);
 

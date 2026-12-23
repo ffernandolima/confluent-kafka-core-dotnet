@@ -3,6 +3,7 @@
     internal enum KafkaSenderType
     {
         Consumer,
-        Hosting
+        Hosting,
+        RequestReply
     }
 }

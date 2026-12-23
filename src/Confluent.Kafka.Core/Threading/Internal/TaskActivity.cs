@@ -15,23 +15,24 @@ namespace Confluent.Kafka.Core.Threading.Internal
             TraceActivity = traceActivity;
         }
 
-        public static TaskActivity Run(Func<Task<Activity>> function)
+        private TaskActivity()
+        { }
+
+        public static TaskActivity Run(Func<Action<Activity>, Task> function)
         {
             if (function is null)
             {
                 throw new ArgumentNullException(nameof(function));
             }
 
-            var executingTask = Task.Run(function.Invoke);
+            var taskActivity = new TaskActivity();
 
-            var taskActivity = new TaskActivity(executingTask);
+            taskActivity.ExecutingTask = Task.Run(
+                () => function.Invoke(traceActivity => taskActivity.TraceActivity = traceActivity));
 
-            executingTask.ContinueWith(completedTask =>
-            {
-                taskActivity.TraceActivity = completedTask?.Result;
-                taskActivity.TraceActivity?.SetEndTime(DateTime.UtcNow);
-
-            }, TaskContinuationOptions.AttachedToParent);
+            taskActivity.ExecutingTask.ContinueWith(
+                _ => taskActivity.TraceActivity?.SetEndTime(DateTime.UtcNow),
+                TaskContinuationOptions.ExecuteSynchronously);
 
             return taskActivity;
         }

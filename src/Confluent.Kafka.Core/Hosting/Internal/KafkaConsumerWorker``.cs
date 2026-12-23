@@ -312,11 +312,14 @@ namespace Confluent.Kafka.Core.Hosting.Internal
 
             try
             {
-                taskActivity = TaskActivity.Run(async () =>
+                taskActivity = TaskActivity.Run(async setTraceActivity =>
                 {
                     var stopwatch = Stopwatch.StartNew();
 
                     var activity = StartActivity(consumeResult.Topic, headers);
+
+                    // Handed over before anything can throw, so a failed message keeps its activity.
+                    setTraceActivity.Invoke(activity);
 
                     var lockContext = new AsyncLockContext { [ConsumeResultConstants.ConsumeResult] = consumeResult };
 
@@ -341,7 +344,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                             {
                                 Logger.LogMessageAlreadyProcessed(messageId);
 
-                                return activity;
+                                return;
                             }
                         }
                         else
@@ -352,7 +355,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                             {
                                 Logger.LogMessageProcessingSkip(messageId);
 
-                                return activity;
+                                return;
                             }
                         }
 
@@ -380,7 +383,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                         await AfterProcessingAsync(consumeResult, cancellationToken).ConfigureAwait(false);
                     }
 
-                    return activity;
+                    return;
 
                     async Task HandleFetchedConsumeResultAsync(ConsumeResult<TKey, TValue> consumeResult, CancellationToken cancellationToken)
                     {

@@ -3,6 +3,7 @@ using Confluent.Kafka.Core.Diagnostics;
 using Confluent.Kafka.Core.Hosting;
 using Confluent.Kafka.Core.Hosting.Retry;
 using Confluent.Kafka.Core.Producer;
+using Confluent.Kafka.Core.RequestReply;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 
@@ -91,7 +92,7 @@ namespace Confluent.Kafka.Core.DependencyInjection.Internal
                 throw new ArgumentNullException(nameof(configureProducer));
             }
 
-            Services.AddKafkaProducer(configureProducer, configureProducer);
+            Services.AddKafkaProducer(configureProducer, producerKey);
 
             return this;
         }
@@ -115,6 +116,48 @@ namespace Confluent.Kafka.Core.DependencyInjection.Internal
             }
 
             Services.AddKafkaProducerHandlerFactory(implementationFactory, producerKey);
+
+            return this;
+        }
+
+        public IKafkaBuilder AddKafkaRequestClient<TKey, TValue, TReply>(
+            Action<IServiceProvider, IKafkaRequestClientBuilder<TKey, TValue, TReply>> configureClient,
+            object clientKey = null)
+        {
+            if (configureClient is null)
+            {
+                throw new ArgumentNullException(nameof(configureClient));
+            }
+
+            Services.AddKafkaRequestClient(configureClient, clientKey);
+
+            return this;
+        }
+
+        public IKafkaBuilder AddKafkaReplier<TReply>(
+            Action<IServiceProvider, IKafkaReplierBuilder<TReply>> configureReplier,
+            object replierKey = null)
+        {
+            if (configureReplier is null)
+            {
+                throw new ArgumentNullException(nameof(configureReplier));
+            }
+
+            Services.AddKafkaReplier(configureReplier, replierKey);
+
+            return this;
+        }
+
+        public IKafkaBuilder AddKafkaRequestReplyConsumerWorker<TKey, TValue, TReply>(
+            Action<IServiceProvider, IKafkaRequestReplyConsumerWorkerBuilder<TKey, TValue, TReply>> configureWorker,
+            object workerKey = null)
+        {
+            if (configureWorker is null)
+            {
+                throw new ArgumentNullException(nameof(configureWorker));
+            }
+
+            Services.AddKafkaRequestReplyConsumerWorker(configureWorker, workerKey);
 
             return this;
         }

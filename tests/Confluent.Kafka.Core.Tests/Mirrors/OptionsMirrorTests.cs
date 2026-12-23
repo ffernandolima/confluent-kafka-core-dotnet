@@ -1,4 +1,5 @@
-﻿using Confluent.Kafka.Core.Retry.Polly;
+﻿using Confluent.Kafka.Core.RequestReply;
+using Confluent.Kafka.Core.Retry.Polly;
 using Confluent.Kafka.Core.Serialization.ProtobufNet;
 using Xunit;
 
@@ -15,6 +16,18 @@ namespace Confluent.Kafka.Core.Tests.Mirrors
         public void PollyRetryHandlerOptions_IsFullyMirrored()
         {
             MirrorAssert.IsComplete(typeof(PollyRetryHandlerOptions), typeof(IPollyRetryHandlerOptionsBuilder));
+        }
+
+        [Fact]
+        public void KafkaRequestClientConfig_IsFullyMirrored()
+        {
+            MirrorAssert.IsComplete(typeof(KafkaRequestClientConfig), typeof(IKafkaRequestClientConfigBuilder), typeof(IKafkaRequestClientConfig));
+        }
+
+        [Fact]
+        public void KafkaReplierConfig_IsFullyMirrored()
+        {
+            MirrorAssert.IsComplete(typeof(KafkaReplierConfig), typeof(IKafkaReplierConfigBuilder), typeof(IKafkaReplierConfig));
         }
 
         [Fact]
