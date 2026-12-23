@@ -15,9 +15,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
     internal sealed class KafkaReplier<TReply> : IKafkaReplier<TReply>
     {
-        // The error travels in a header, so the default text is kept far below the broker's message size limit.
-        private const int MaxReplyErrorLength = 1024;
-
         // Copied from the request, so the reply joins its trace even when no activity is current.
         private static readonly IReadOnlyCollection<string> PropagationFields = DistributedContextPropagator.CreateDefaultPropagator().Fields;
 
@@ -105,7 +102,21 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
                 errorMessage = exception.GetType().ExtractTypeName();
             }
 
-            return ReplyInternalAsync(requestHeaders, default, errorMessage, cancellationToken);
+            if (errorMessage.Length > _config.MaxErrorLength)
+            {
+                errorMessage = errorMessage.Substring(0, _config.MaxErrorLength);
+            }
+
+            return ReplyErrorInternalAsync(requestHeaders, errorMessage, cancellationToken);
+        }
+
+        private async Task ReplyErrorInternalAsync(Headers requestHeaders, string errorMessage, CancellationToken cancellationToken)
+        {
+            using var timeoutTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+            timeoutTokenSource.CancelAfter(_config.ErrorReplyTimeout);
+
+            await ReplyInternalAsync(requestHeaders, default, errorMessage, timeoutTokenSource.Token).ConfigureAwait(false);
         }
 
         private async Task ReplyInternalAsync(
@@ -186,11 +197,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
         private static string FormatError(Exception exception)
         {
             var errorMessage = $"{exception.GetType().ExtractTypeName()}: {exception.Message}";
-
-            if (errorMessage.Length > MaxReplyErrorLength)
-            {
-                errorMessage = errorMessage.Substring(0, MaxReplyErrorLength);
-            }
 
             return errorMessage;
         }

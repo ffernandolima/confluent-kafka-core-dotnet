@@ -31,7 +31,8 @@ namespace Confluent.Kafka.Core.RequestReply
         Task ReplyAsync(Headers requestHeaders, TReply reply, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Produces a failure reply so the caller throws rather than waiting out its timeout.
+        /// Produces a failure reply so the caller throws rather than waiting out its timeout. It gives
+        /// up after the configured error reply timeout.
         /// </summary>
         Task ReplyErrorAsync(Headers requestHeaders, Exception exception, CancellationToken cancellationToken = default);
     }

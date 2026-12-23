@@ -32,8 +32,8 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
         [LoggerMessage(
             Level = LogLevel.Warning,
-            Message = "The reply consumer could not pin its position on the topic '{ReplyTopic}' and partition [{ReplyPartition}]. Trying again in {Backoff}.")]
-        public static partial void LogReplyPositionPinFailure(this ILogger logger, Exception exception, string replyTopic, int replyPartition, TimeSpan backoff);
+            Message = "The reply consumer could not pin its position on the topic '{ReplyTopic}' and partition [{ReplyPartition}]. Trying again in {RetryDelay}.")]
+        public static partial void LogReplyPositionPinFailure(this ILogger logger, Exception exception, string replyTopic, int replyPartition, TimeSpan retryDelay);
 
         [LoggerMessage(
             Level = LogLevel.Error,

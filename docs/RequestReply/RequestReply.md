@@ -101,15 +101,20 @@ be sent again.
 
 ### Client Configurations :gear:
 
-| Configuration    | Description                                                                                                          |
-|------------------|----------------------------------------------------------------------------------------------------------------------|
-| `RequestTopic`   | The topic requests are sent to when no topic is given per call.                                                      |
-| `ReplyTopic`     | The topic responders reply to.                                                                                       |
-| `ReplyPartition` | The partition of the reply topic this instance reads and advertises to responders.                                   |
-| `ReplyTimeout`   | How long a call waits, send included, when no timeout is given per call. Defaults to 5 seconds.                      |
-| `ReadyTimeout`   | How long a call waits for the reply consumer to pin its start position. Defaults to 30 seconds.                      |
-| `HeaderNames`    | The names of the protocol headers. The responder must use the same.                                                  |
-| `EnableLogging`  | Enables logging for the client.                                                                                      |
+| Configuration         | Description                                                                                                                              |
+|-----------------------|------------------------------------------------------------------------------------------------------------------------------------------|
+| `RequestTopic`        | The topic requests are sent to when no topic is given per call.                                                                          |
+| `ReplyTopic`          | The topic responders reply to.                                                                                                           |
+| `ReplyPartition`      | The partition of the reply topic this instance reads and advertises to responders.                                                       |
+| `ReplyTimeout`        | How long a call waits, send included, when no timeout is given per call. Defaults to 5 seconds.                                          |
+| `ReadyTimeout`        | How long a call waits for the reply consumer to pin its start position. Defaults to 30 seconds.                                          |
+| `ReadyAttemptTimeout` | How long one attempt to read the end of the reply partition may take. Defaults to 5 seconds.                                             |
+| `ReadyRetryDelay`     | The pause after a failed attempt to pin the start position. It doubles after each failure. Defaults to 200 milliseconds.                 |
+| `ReadyRetryMaxDelay`  | The longest pause between two attempts to pin the start position. Defaults to 5 seconds.                                                 |
+| `ExceptionDelay`      | The pause after an unexpected error while reading replies. Defaults to 1 second.                                                         |
+| `ShutdownTimeout`     | How long `Dispose` waits for the loop that reads replies to end. It has to be longer than `ReadyAttemptTimeout`. Defaults to 10 seconds. |
+| `HeaderNames`         | The names of the protocol headers. The responder must use the same.                                                                      |
+| `EnableLogging`       | Enables logging for the client.                                                                                                          |
 
 The reply consumer must not commit, store offsets, subscribe or be assigned, and the builder refuses
 one that does. The client assigns it the reply partition itself, at the end of that partition.
@@ -178,12 +183,14 @@ gets no reply.
 
 ### Replier Configurations :gear:
 
-| Configuration            | Description                                                                                                                                      |
-|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
-| `HeaderNames`            | The names of the protocol headers. The client must use the same.                                                                                 |
-| `RequestExpiryTolerance` | How far past its expiry a request may be and still be answered. Defaults to 30 seconds. `null` turns the check off.                              |
-| `ReplyTopicFilter`       | Decides whether a reply may be produced to the topic a request names. By default every topic is accepted.                                        |
-| `ErrorFormatter`         | Turns a failure into the text sent to the caller. By default the exception type and message are sent, cut at 1024 characters.                     |
+| Configuration            | Description                                                                                                             |
+|--------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| `HeaderNames`            | The names of the protocol headers. The client must use the same.                                                        |
+| `RequestExpiryTolerance` | How far past its expiry a request may be and still be answered. Defaults to 30 seconds. `null` turns the check off.     |
+| `ReplyTopicFilter`       | Decides whether a reply may be produced to the topic a request names. By default every topic is accepted.               |
+| `ErrorFormatter`         | Turns a failure into the text sent to the caller. By default the exception type and message are sent.                   |
+| `MaxErrorLength`         | The longest failure text sent to the caller, in characters. Longer text is cut, whatever produced it. Defaults to 1024. |
+| `ErrorReplyTimeout`      | How long producing a failure reply may take. Defaults to 5 seconds.                                                     |
 
 The reply topic is chosen by whoever sent the request, and the replier produces there with its own
 credentials. Set `ReplyTopicFilter` when requests can come from senders you do not control. The default

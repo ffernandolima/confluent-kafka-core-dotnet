@@ -37,6 +37,16 @@ namespace Confluent.Kafka.Core.RequestReply
         IKafkaReplierConfigBuilder WithErrorFormatter(Func<Exception, string> errorFormatter);
 
         /// <summary>
+        /// The longest failure text sent back to the caller, in characters. The default is 1024.
+        /// </summary>
+        IKafkaReplierConfigBuilder WithMaxErrorLength(int maxErrorLength);
+
+        /// <summary>
+        /// How long producing a failure reply may take. The default is 5 seconds.
+        /// </summary>
+        IKafkaReplierConfigBuilder WithErrorReplyTimeout(TimeSpan errorReplyTimeout);
+
+        /// <summary>
         /// Returns the settings. They are validated when the replier is built.
         /// </summary>
         IKafkaReplierConfig Build();

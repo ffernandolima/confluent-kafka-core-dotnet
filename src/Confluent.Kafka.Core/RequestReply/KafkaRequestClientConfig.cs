@@ -21,6 +21,11 @@ namespace Confluent.Kafka.Core.RequestReply
         /// </summary>
         public TimeSpan ReplyTimeout { get; set; } = new TimeSpan(0, 0, 5);
         public TimeSpan ReadyTimeout { get; set; } = new TimeSpan(0, 0, 30);
+        public TimeSpan ReadyAttemptTimeout { get; set; } = new TimeSpan(0, 0, 5);
+        public TimeSpan ReadyRetryDelay { get; set; } = TimeSpan.FromMilliseconds(200);
+        public TimeSpan ReadyRetryMaxDelay { get; set; } = new TimeSpan(0, 0, 5);
+        public TimeSpan ExceptionDelay { get; set; } = new TimeSpan(0, 0, 1);
+        public TimeSpan ShutdownTimeout { get; set; } = new TimeSpan(0, 0, 10);
         public KafkaReplyHeaderNames HeaderNames { get; set; } = new();
         public bool EnableLogging { get; set; } = true;
 
@@ -65,6 +70,41 @@ namespace Confluent.Kafka.Core.RequestReply
                 yield return new ValidationResult(
                     $"{nameof(clientConfig.ReadyTimeout)} must be finite and greater than zero.",
                     [nameof(clientConfig.ReadyTimeout)]);
+            }
+
+            if (clientConfig.ReadyAttemptTimeout == Timeout.InfiniteTimeSpan || clientConfig.ReadyAttemptTimeout <= TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(clientConfig.ReadyAttemptTimeout)} must be finite and greater than zero.",
+                    [nameof(clientConfig.ReadyAttemptTimeout)]);
+            }
+
+            if (clientConfig.ReadyRetryDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(clientConfig.ReadyRetryDelay)} must be finite and cannot be negative.",
+                    [nameof(clientConfig.ReadyRetryDelay)]);
+            }
+
+            if (clientConfig.ReadyRetryMaxDelay < clientConfig.ReadyRetryDelay)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(clientConfig.ReadyRetryMaxDelay)} cannot be less than {nameof(clientConfig.ReadyRetryDelay)}.",
+                    [nameof(clientConfig.ReadyRetryMaxDelay), nameof(clientConfig.ReadyRetryDelay)]);
+            }
+
+            if (clientConfig.ExceptionDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(clientConfig.ExceptionDelay)} must be finite and cannot be negative.",
+                    [nameof(clientConfig.ExceptionDelay)]);
+            }
+
+            if (clientConfig.ShutdownTimeout <= clientConfig.ReadyAttemptTimeout)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(clientConfig.ShutdownTimeout)} must be greater than {nameof(clientConfig.ReadyAttemptTimeout)}.",
+                    [nameof(clientConfig.ShutdownTimeout), nameof(clientConfig.ReadyAttemptTimeout)]);
             }
 
             foreach (var validationResult in clientConfig.HeaderNames.Validate(nameof(clientConfig.HeaderNames)))

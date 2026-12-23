@@ -48,6 +48,18 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             return this;
         }
 
+        public IKafkaReplierConfigBuilder WithMaxErrorLength(int maxErrorLength)
+        {
+            AppendAction(config => config.MaxErrorLength = maxErrorLength);
+            return this;
+        }
+
+        public IKafkaReplierConfigBuilder WithErrorReplyTimeout(TimeSpan errorReplyTimeout)
+        {
+            AppendAction(config => config.ErrorReplyTimeout = errorReplyTimeout);
+            return this;
+        }
+
         public static IKafkaReplierConfig BuildConfig(
            IConfiguration configuration = null,
            IKafkaReplierConfig replierConfig = null,

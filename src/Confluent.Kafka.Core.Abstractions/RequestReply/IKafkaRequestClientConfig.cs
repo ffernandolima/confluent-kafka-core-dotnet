@@ -34,6 +34,34 @@ namespace Confluent.Kafka.Core.RequestReply
         TimeSpan ReadyTimeout { get; }
 
         /// <summary>
+        /// How long one attempt to read the end of the reply partition may take while the reply
+        /// consumer pins its start position.
+        /// </summary>
+        TimeSpan ReadyAttemptTimeout { get; }
+
+        /// <summary>
+        /// The pause after a failed attempt to pin the start position. It doubles after each failure,
+        /// up to <see cref="ReadyRetryMaxDelay"/>.
+        /// </summary>
+        TimeSpan ReadyRetryDelay { get; }
+
+        /// <summary>
+        /// The longest pause between two attempts to pin the start position.
+        /// </summary>
+        TimeSpan ReadyRetryMaxDelay { get; }
+
+        /// <summary>
+        /// The pause after an unexpected error while reading replies, so a persistent one cannot spin.
+        /// </summary>
+        TimeSpan ExceptionDelay { get; }
+
+        /// <summary>
+        /// How long <c>Dispose</c> waits for the loop that reads replies to end. It has to be longer than
+        /// <see cref="ReadyAttemptTimeout"/>, the longest call in that loop that cannot be interrupted.
+        /// </summary>
+        TimeSpan ShutdownTimeout { get; }
+
+        /// <summary>
         /// The names of the protocol headers. They have to match the ones the responder uses.
         /// </summary>
         KafkaReplyHeaderNames HeaderNames { get; }

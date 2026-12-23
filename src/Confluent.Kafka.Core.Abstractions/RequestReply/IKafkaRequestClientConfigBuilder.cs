@@ -42,6 +42,34 @@ namespace Confluent.Kafka.Core.RequestReply
         IKafkaRequestClientConfigBuilder WithReadyTimeout(TimeSpan readyTimeout);
 
         /// <summary>
+        /// How long one attempt to read the end of the reply partition may take. The default is
+        /// 5 seconds.
+        /// </summary>
+        IKafkaRequestClientConfigBuilder WithReadyAttemptTimeout(TimeSpan readyAttemptTimeout);
+
+        /// <summary>
+        /// The pause after a failed attempt to pin the start position, doubled after each failure.
+        /// The default is 200 milliseconds.
+        /// </summary>
+        IKafkaRequestClientConfigBuilder WithReadyRetryDelay(TimeSpan readyRetryDelay);
+
+        /// <summary>
+        /// The longest pause between two attempts to pin the start position. The default is 5 seconds.
+        /// </summary>
+        IKafkaRequestClientConfigBuilder WithReadyRetryMaxDelay(TimeSpan readyRetryMaxDelay);
+
+        /// <summary>
+        /// The pause after an unexpected error while reading replies. The default is 1 second.
+        /// </summary>
+        IKafkaRequestClientConfigBuilder WithExceptionDelay(TimeSpan exceptionDelay);
+
+        /// <summary>
+        /// How long <c>Dispose</c> waits for the loop that reads replies to end. The default is
+        /// 10 seconds. It has to be longer than the ready attempt timeout.
+        /// </summary>
+        IKafkaRequestClientConfigBuilder WithShutdownTimeout(TimeSpan shutdownTimeout);
+
+        /// <summary>
         /// The names of the protocol headers. They have to match the ones the responder uses.
         /// </summary>
         IKafkaRequestClientConfigBuilder WithHeaderNames(KafkaReplyHeaderNames headerNames);

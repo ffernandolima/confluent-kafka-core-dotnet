@@ -54,6 +54,11 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
                     .WithReplyPartition(-1)
                     .WithReplyTimeout(TimeSpan.Zero)
                     .WithReadyTimeout(TimeSpan.Zero)
+                    .WithReadyAttemptTimeout(TimeSpan.Zero)
+                    .WithReadyRetryDelay(TimeSpan.FromSeconds(-1))
+                    .WithReadyRetryMaxDelay(TimeSpan.FromSeconds(-2))
+                    .WithExceptionDelay(TimeSpan.FromSeconds(-1))
+                    .WithShutdownTimeout(TimeSpan.Zero)
                     .WithHeaderNames(new KafkaReplyHeaderNames { ReplyExpiresAt = null }))
                 .Build());
 
@@ -63,6 +68,11 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Contains(nameof(KafkaRequestClientConfig.ReplyPartition), memberNames);
             Assert.Contains(nameof(KafkaRequestClientConfig.ReplyTimeout), memberNames);
             Assert.Contains(nameof(KafkaRequestClientConfig.ReadyTimeout), memberNames);
+            Assert.Contains(nameof(KafkaRequestClientConfig.ReadyAttemptTimeout), memberNames);
+            Assert.Contains(nameof(KafkaRequestClientConfig.ReadyRetryDelay), memberNames);
+            Assert.Contains(nameof(KafkaRequestClientConfig.ReadyRetryMaxDelay), memberNames);
+            Assert.Contains(nameof(KafkaRequestClientConfig.ExceptionDelay), memberNames);
+            Assert.Contains(nameof(KafkaRequestClientConfig.ShutdownTimeout), memberNames);
             Assert.Contains(nameof(KafkaRequestClientConfig.HeaderNames), memberNames);
         }
 
@@ -183,6 +193,11 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
                     ["Kafka:RequestClient:ReplyPartition"] = "4",
                     ["Kafka:RequestClient:ReplyTimeout"] = "00:00:02",
                     ["Kafka:RequestClient:ReadyTimeout"] = "00:00:10",
+                    ["Kafka:RequestClient:ReadyAttemptTimeout"] = "00:00:03",
+                    ["Kafka:RequestClient:ReadyRetryDelay"] = "00:00:00.5",
+                    ["Kafka:RequestClient:ReadyRetryMaxDelay"] = "00:00:08",
+                    ["Kafka:RequestClient:ExceptionDelay"] = "00:00:02",
+                    ["Kafka:RequestClient:ShutdownTimeout"] = "00:00:20",
                     ["Kafka:RequestClient:EnableLogging"] = "false",
                     ["Kafka:RequestClient:HeaderNames:CorrelationId"] = "x-custom-correlation-id"
                 })
@@ -201,6 +216,11 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal(4, clientConfig.ReplyPartition);
             Assert.Equal(TimeSpan.FromSeconds(2), clientConfig.ReplyTimeout);
             Assert.Equal(TimeSpan.FromSeconds(10), clientConfig.ReadyTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(3), clientConfig.ReadyAttemptTimeout);
+            Assert.Equal(TimeSpan.FromMilliseconds(500), clientConfig.ReadyRetryDelay);
+            Assert.Equal(TimeSpan.FromSeconds(8), clientConfig.ReadyRetryMaxDelay);
+            Assert.Equal(TimeSpan.FromSeconds(2), clientConfig.ExceptionDelay);
+            Assert.Equal(TimeSpan.FromSeconds(20), clientConfig.ShutdownTimeout);
             Assert.False(clientConfig.EnableLogging);
 
             Assert.Equal("x-custom-correlation-id", clientConfig.HeaderNames.CorrelationId);
@@ -231,6 +251,11 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal("orders.reply", clientConfig.ReplyTopic);
             Assert.Equal(2, clientConfig.ReplyPartition);
             Assert.Equal(TimeSpan.FromSeconds(5), clientConfig.ReplyTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(5), clientConfig.ReadyAttemptTimeout);
+            Assert.Equal(TimeSpan.FromMilliseconds(200), clientConfig.ReadyRetryDelay);
+            Assert.Equal(TimeSpan.FromSeconds(5), clientConfig.ReadyRetryMaxDelay);
+            Assert.Equal(TimeSpan.FromSeconds(1), clientConfig.ExceptionDelay);
+            Assert.Equal(TimeSpan.FromSeconds(10), clientConfig.ShutdownTimeout);
             Assert.Equal("X-Correlation-Id", clientConfig.HeaderNames.CorrelationId);
             Assert.Equal("X-Reply-Expires-At", clientConfig.HeaderNames.ReplyExpiresAt);
         }
@@ -243,6 +268,8 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
                 .AddInMemoryCollection(new Dictionary<string, string>
                 {
                     ["Replier:RequestExpiryTolerance"] = "00:01:00",
+                    ["Replier:MaxErrorLength"] = "256",
+                    ["Replier:ErrorReplyTimeout"] = "00:00:02",
                     ["Replier:HeaderNames:ReplyError"] = "x-custom-reply-error"
                 })
                 .Build();
@@ -256,6 +283,8 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             var replierConfig = builder.ReplierConfig;
 
             Assert.Equal(TimeSpan.FromMinutes(1), replierConfig.RequestExpiryTolerance);
+            Assert.Equal(256, replierConfig.MaxErrorLength);
+            Assert.Equal(TimeSpan.FromSeconds(2), replierConfig.ErrorReplyTimeout);
             Assert.Equal("x-custom-reply-error", replierConfig.HeaderNames.ReplyError);
             Assert.Equal("X-Correlation-Id", replierConfig.HeaderNames.CorrelationId);
         }

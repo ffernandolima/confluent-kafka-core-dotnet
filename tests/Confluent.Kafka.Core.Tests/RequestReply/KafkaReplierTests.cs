@@ -176,12 +176,10 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
         }
 
         [Fact]
-        public async Task ReplyErrorAsync_WithAnErrorFormatter_SendsItsOutputAsIs()
+        public async Task ReplyErrorAsync_WithAnErrorFormatter_SendsItsOutput()
         {
             // Arrange
-            var formatted = new string('y', 3000);
-
-            using var replier = CreateReplier(config => config.ErrorFormatter = _ => formatted);
+            using var replier = CreateReplier(config => config.ErrorFormatter = _ => "Order could not be placed.");
 
             // Act
             await replier.ReplyErrorAsync(CreateRequestHeaders(), new InvalidOperationException("internal detail"));
@@ -189,7 +187,51 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             // Assert
             var (_, _, reply) = Assert.Single(_replies);
 
-            Assert.Equal(formatted, ToText(reply.Headers.GetLastBytes("X-Reply-Error")));
+            Assert.Equal("Order could not be placed.", ToText(reply.Headers.GetLastBytes("X-Reply-Error")));
+        }
+
+        [Fact]
+        public async Task ReplyErrorAsync_CutsAnyErrorTextAtTheConfiguredLength()
+        {
+            // Arrange
+            using var replier = CreateReplier(config =>
+            {
+                config.ErrorFormatter = _ => new string('y', 3000);
+                config.MaxErrorLength = 2000;
+            });
+
+            // Act
+            await replier.ReplyErrorAsync(CreateRequestHeaders(), new InvalidOperationException("internal detail"));
+
+            // Assert
+            var (_, _, reply) = Assert.Single(_replies);
+
+            Assert.Equal(2000, ToText(reply.Headers.GetLastBytes("X-Reply-Error")).Length);
+        }
+
+        [Fact]
+        public async Task ReplyErrorAsync_WhenTheReplyCannotBeProduced_GivesUpAfterTheErrorReplyTimeout()
+        {
+            // Arrange
+            _mockProducer
+                .Setup(producer => producer.ProduceAsync(It.IsAny<string>(), It.IsAny<Partition>(), It.IsAny<Message<byte[], string>>(), It.IsAny<CancellationToken>()))
+                .Returns(async (string _, Partition _, Message<byte[], string> _, CancellationToken cancellationToken) =>
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+
+                    return new DeliveryResult<byte[], string>();
+                });
+
+            using var replier = CreateReplier(config => config.ErrorReplyTimeout = TimeSpan.FromMilliseconds(200));
+
+            // Act & Assert
+            var replyTask = replier.ReplyErrorAsync(CreateRequestHeaders(), new InvalidOperationException("boom"));
+
+            var completedTask = await Task.WhenAny(replyTask, Task.Delay(TimeSpan.FromSeconds(10)));
+
+            Assert.Same(replyTask, completedTask);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => replyTask);
         }
 
         [Fact]
@@ -278,6 +320,16 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Throws<KafkaReplierConfigException>(() => new KafkaReplierBuilder<string>()
                 .WithProducer(_mockProducer.Object)
                 .WithReplierConfiguration(config => config.WithHeaderNames(new KafkaReplyHeaderNames { CorrelationId = " " }))
+                .Build());
+
+            Assert.Throws<KafkaReplierConfigException>(() => new KafkaReplierBuilder<string>()
+                .WithProducer(_mockProducer.Object)
+                .WithReplierConfiguration(config => config.WithMaxErrorLength(0))
+                .Build());
+
+            Assert.Throws<KafkaReplierConfigException>(() => new KafkaReplierBuilder<string>()
+                .WithProducer(_mockProducer.Object)
+                .WithReplierConfiguration(config => config.WithErrorReplyTimeout(TimeSpan.Zero))
                 .Build());
 
             Assert.Throws<InvalidOperationException>(() => new KafkaReplierBuilder<string>()

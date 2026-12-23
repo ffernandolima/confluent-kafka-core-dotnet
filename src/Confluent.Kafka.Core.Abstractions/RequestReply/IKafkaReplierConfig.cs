@@ -24,8 +24,21 @@ namespace Confluent.Kafka.Core.RequestReply
 
         /// <summary>
         /// Turns a failure into the text sent back to the caller. <c>null</c> sends the exception
-        /// type and message, truncated.
+        /// type and message.
         /// </summary>
         Func<Exception, string> ErrorFormatter { get; }
+
+        /// <summary>
+        /// The longest failure text sent back to the caller, in characters. Longer text is cut,
+        /// whether it comes from <see cref="ErrorFormatter"/> or not. The text travels in a header,
+        /// which counts towards the broker's message size limit.
+        /// </summary>
+        int MaxErrorLength { get; }
+
+        /// <summary>
+        /// How long producing a failure reply may take. It keeps a reply nobody can receive from
+        /// holding the responder.
+        /// </summary>
+        TimeSpan ErrorReplyTimeout { get; }
     }
 }

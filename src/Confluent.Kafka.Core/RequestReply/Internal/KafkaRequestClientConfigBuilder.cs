@@ -54,6 +54,36 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             return this;
         }
 
+        public IKafkaRequestClientConfigBuilder WithReadyAttemptTimeout(TimeSpan readyAttemptTimeout)
+        {
+            AppendAction(config => config.ReadyAttemptTimeout = readyAttemptTimeout);
+            return this;
+        }
+
+        public IKafkaRequestClientConfigBuilder WithReadyRetryDelay(TimeSpan readyRetryDelay)
+        {
+            AppendAction(config => config.ReadyRetryDelay = readyRetryDelay);
+            return this;
+        }
+
+        public IKafkaRequestClientConfigBuilder WithReadyRetryMaxDelay(TimeSpan readyRetryMaxDelay)
+        {
+            AppendAction(config => config.ReadyRetryMaxDelay = readyRetryMaxDelay);
+            return this;
+        }
+
+        public IKafkaRequestClientConfigBuilder WithExceptionDelay(TimeSpan exceptionDelay)
+        {
+            AppendAction(config => config.ExceptionDelay = exceptionDelay);
+            return this;
+        }
+
+        public IKafkaRequestClientConfigBuilder WithShutdownTimeout(TimeSpan shutdownTimeout)
+        {
+            AppendAction(config => config.ShutdownTimeout = shutdownTimeout);
+            return this;
+        }
+
         public IKafkaRequestClientConfigBuilder WithHeaderNames(KafkaReplyHeaderNames headerNames)
         {
             AppendAction(config => config.HeaderNames = headerNames);

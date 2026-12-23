@@ -16,14 +16,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
     internal sealed class KafkaRequestClient<TKey, TValue, TReply> : IKafkaRequestClient<TKey, TValue, TReply>
     {
-        private static readonly TimeSpan WatermarkQueryTimeout = TimeSpan.FromSeconds(5);
-        private static readonly TimeSpan InitialPinBackoff = TimeSpan.FromMilliseconds(200);
-        private static readonly TimeSpan MaxPinBackoff = TimeSpan.FromSeconds(5);
-        private static readonly TimeSpan ConsumeErrorBackoff = TimeSpan.FromSeconds(1);
-
-        // Has to outlast WatermarkQueryTimeout, the longest call in the reply loop that cannot be interrupted.
-        private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(10);
-
         private readonly ILogger _logger;
         private readonly Encoding _encoding;
         private readonly IKafkaRequestClientConfig _config;
@@ -280,7 +272,7 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
                     {
                         _logger.LogReplyConsumptionFailure(ex, _config.ReplyTopic);
 
-                        cancellationToken.WaitHandle.WaitOne(ConsumeErrorBackoff);
+                        cancellationToken.WaitHandle.WaitOne(_config.ExceptionDelay);
                     }
                 }
             }
@@ -315,13 +307,13 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
         {
             var topicPartition = new TopicPartition(_config.ReplyTopic, new Partition(_config.ReplyPartition));
 
-            var backoff = InitialPinBackoff;
+            var retryDelay = _config.ReadyRetryDelay;
 
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
-                    var watermarkOffsets = _replyConsumer.QueryWatermarkOffsets(topicPartition, WatermarkQueryTimeout);
+                    var watermarkOffsets = _replyConsumer.QueryWatermarkOffsets(topicPartition, _config.ReadyAttemptTimeout);
 
                     _replyConsumer.Assign(new TopicPartitionOffset(topicPartition, watermarkOffsets.High));
 
@@ -337,14 +329,14 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
                 {
                     _lastPinException = ex;
 
-                    _logger.LogReplyPositionPinFailure(ex, _config.ReplyTopic, _config.ReplyPartition, backoff);
+                    _logger.LogReplyPositionPinFailure(ex, _config.ReplyTopic, _config.ReplyPartition, retryDelay);
 
-                    if (cancellationToken.WaitHandle.WaitOne(backoff))
+                    if (cancellationToken.WaitHandle.WaitOne(retryDelay))
                     {
                         return false;
                     }
 
-                    backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxPinBackoff.Ticks));
+                    retryDelay = TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, _config.ReadyRetryMaxDelay.Ticks));
                 }
             }
 
@@ -433,7 +425,7 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
                     try
                     {
-                        replyLoopStopped = _replyLoop.Wait(ShutdownTimeout);
+                        replyLoopStopped = _replyLoop.Wait(_config.ShutdownTimeout);
                     }
                     catch (AggregateException)
                     {

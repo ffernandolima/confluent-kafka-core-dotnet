@@ -432,6 +432,75 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             _replyConsumer.Mock.Verify(consumer => consumer.Dispose(), Times.Once);
         }
 
+        [Fact]
+        public async Task WaitForReadyAsync_QueriesTheReplyPartitionWithTheConfiguredAttemptTimeout()
+        {
+            // Arrange
+            using var client = CreateClient(config => config.ReadyAttemptTimeout = TimeSpan.FromSeconds(2));
+
+            // Act
+            await client.WaitForReadyAsync();
+
+            // Assert
+            _replyConsumer.Mock.Verify(
+                consumer => consumer.QueryWatermarkOffsets(It.IsAny<TopicPartition>(), TimeSpan.FromSeconds(2)),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task SendAndReceiveAsync_AfterAnUnexpectedConsumeError_PausesForTheConfiguredExceptionDelay()
+        {
+            // Arrange
+            AnswerEveryRequestWith("PONG");
+
+            _replyConsumer.Fail(new InvalidOperationException("Unexpected."));
+
+            using var client = CreateClient(config => config.ExceptionDelay = TimeSpan.FromMilliseconds(1500));
+
+            var stopwatch = Stopwatch.StartNew();
+
+            // Act
+            var reply = await client.SendAndReceiveAsync(new Message<string, string> { Value = "ping" }, TestTimeout);
+
+            // Assert
+            Assert.Equal("PONG", reply);
+            Assert.True(stopwatch.Elapsed > TimeSpan.FromMilliseconds(1300), $"The reply arrived after only {stopwatch.Elapsed}.");
+        }
+
+        [Fact]
+        public void Dispose_WhenTheReplyLoopDoesNotStop_ReturnsAfterTheShutdownTimeout()
+        {
+            // Arrange
+            using var querying = new ManualResetEventSlim();
+
+            _replyConsumer.QueryWatermarkOffsets = () =>
+            {
+                querying.Set();
+
+                // A call that ignores the stop request, as the watermark query does.
+                Thread.Sleep(TimeSpan.FromSeconds(4));
+
+                return new WatermarkOffsets(new Offset(0), new Offset(0));
+            };
+
+            var client = CreateClient(config =>
+            {
+                config.ReadyAttemptTimeout = TimeSpan.FromMilliseconds(100);
+                config.ShutdownTimeout = TimeSpan.FromMilliseconds(300);
+            });
+
+            Assert.True(querying.Wait(TestTimeout));
+
+            var stopwatch = Stopwatch.StartNew();
+
+            // Act
+            client.Dispose();
+
+            // Assert
+            Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(250), $"Dispose took only {stopwatch.Elapsed}.");
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"Dispose took {stopwatch.Elapsed}.");
+        }
+
         #region Helpers
 
         private void AnswerEveryRequestWith(string reply)

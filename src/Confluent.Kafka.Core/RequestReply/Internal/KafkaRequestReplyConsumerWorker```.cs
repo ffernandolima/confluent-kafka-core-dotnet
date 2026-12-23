@@ -16,8 +16,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
     /// </summary>
     internal sealed class KafkaRequestReplyConsumerWorker<TKey, TValue, TReply> : KafkaConsumerWorker<TKey, TValue>
     {
-        private static readonly TimeSpan ErrorReplyTimeout = TimeSpan.FromSeconds(5);
-
         private readonly IKafkaReplier<TReply> _replier;
 
         public KafkaRequestReplyConsumerWorker(
@@ -71,9 +69,7 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
                     return;
                 }
 
-                using var errorReplyTokenSource = new CancellationTokenSource(ErrorReplyTimeout);
-
-                await _replier.ReplyErrorAsync(requestHeaders, exception, errorReplyTokenSource.Token).ConfigureAwait(false);
+                await _replier.ReplyErrorAsync(requestHeaders, exception).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

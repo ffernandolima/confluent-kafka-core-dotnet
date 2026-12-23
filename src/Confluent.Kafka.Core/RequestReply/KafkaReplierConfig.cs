@@ -20,6 +20,8 @@ namespace Confluent.Kafka.Core.RequestReply
         public TimeSpan? RequestExpiryTolerance { get; set; } = new TimeSpan(0, 0, 30);
         public Func<string, bool> ReplyTopicFilter { get; set; }
         public Func<Exception, string> ErrorFormatter { get; set; }
+        public int MaxErrorLength { get; set; } = 1024;
+        public TimeSpan ErrorReplyTimeout { get; set; } = new TimeSpan(0, 0, 5);
 
         #endregion IKafkaReplierConfig Members
 
@@ -48,6 +50,20 @@ namespace Confluent.Kafka.Core.RequestReply
                 yield return new ValidationResult(
                     $"{nameof(replierConfig.RequestExpiryTolerance)} must be finite and cannot be negative.",
                     [nameof(replierConfig.RequestExpiryTolerance)]);
+            }
+
+            if (replierConfig.MaxErrorLength <= 0)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(replierConfig.MaxErrorLength)} must be greater than zero.",
+                    [nameof(replierConfig.MaxErrorLength)]);
+            }
+
+            if (replierConfig.ErrorReplyTimeout == Timeout.InfiniteTimeSpan || replierConfig.ErrorReplyTimeout <= TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(replierConfig.ErrorReplyTimeout)} must be finite and greater than zero.",
+                    [nameof(replierConfig.ErrorReplyTimeout)]);
             }
         }
 
