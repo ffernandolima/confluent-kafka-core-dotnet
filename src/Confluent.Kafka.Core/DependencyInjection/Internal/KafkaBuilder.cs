@@ -91,7 +91,7 @@ namespace Confluent.Kafka.Core.DependencyInjection.Internal
                 throw new ArgumentNullException(nameof(configureProducer));
             }
 
-            Services.AddKafkaProducer(configureProducer, configureProducer);
+            Services.AddKafkaProducer(configureProducer, producerKey);
 
             return this;
         }

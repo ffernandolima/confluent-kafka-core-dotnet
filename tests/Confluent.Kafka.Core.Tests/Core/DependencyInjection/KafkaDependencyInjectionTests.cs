@@ -96,5 +96,58 @@ namespace Confluent.Kafka.Core.Tests.Core.DependencyInjection
             // Assert
             Assert.Single(hostedServices);
         }
+
+        /// <summary>
+        /// Every method of the fluent builder takes a key, and each one has to hand that key, and
+        /// nothing else, to the registration it wraps.
+        /// </summary>
+        [Fact]
+        public void KafkaBuilder_PassesTheGivenKeyToEveryRegistration()
+        {
+            var registrations = new (string Name, Action<IKafkaBuilder> Register)[]
+            {
+                ("AddKafkaConsumer",
+                    builder => builder.AddKafkaConsumer<Null, string>((_, _) => { }, Key)),
+
+                ("AddKafkaConsumerHandlerFactory with options",
+                    builder => builder.AddKafkaConsumerHandlerFactory<Null, string>((_, _) => { }, Key)),
+
+                ("AddKafkaConsumerHandlerFactory with a factory",
+                    builder => builder.AddKafkaConsumerHandlerFactory<Null, string>(_ => null, Key)),
+
+                ("AddKafkaConsumerWorker",
+                    builder => builder.AddKafkaConsumerWorker<Null, string>((_, _) => { }, Key)),
+
+                ("AddKafkaRetryConsumerWorker",
+                    builder => builder.AddKafkaRetryConsumerWorker((_, _) => { }, Key)),
+
+                ("AddKafkaProducer",
+                    builder => builder.AddKafkaProducer<Null, string>((_, _) => { }, Key)),
+
+                ("AddKafkaProducerHandlerFactory with options",
+                    builder => builder.AddKafkaProducerHandlerFactory<Null, string>((_, _) => { }, Key)),
+
+                ("AddKafkaProducerHandlerFactory with a factory",
+                    builder => builder.AddKafkaProducerHandlerFactory<Null, string>(_ => null, Key))
+            };
+
+            foreach (var (name, register) in registrations)
+            {
+                // Arrange
+                var services = new ServiceCollection();
+
+                // Act
+                services.AddKafka(register);
+
+                // Assert
+                var keyedDescriptors = services.Where(descriptor => descriptor.IsKeyedService).ToList();
+
+                Assert.True(keyedDescriptors.Count > 0, $"{name} registered nothing under a key.");
+
+                Assert.All(keyedDescriptors, descriptor => Assert.True(
+                    Equals(Key, descriptor.ServiceKey),
+                    $"{name} registered {descriptor.ServiceType} under '{descriptor.ServiceKey}' instead of '{Key}'."));
+            }
+        }
     }
 }
