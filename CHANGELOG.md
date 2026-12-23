@@ -4,6 +4,33 @@
 
 ### Added
 
+- **Request-reply.** Send a request and wait for its answer. See
+  [docs/RequestReply](docs/RequestReply/RequestReply.md), which leads with when not to use it.
+- `IKafkaRequestClient<TKey, TValue, TReply>`, built with `KafkaRequestClientBuilder` or registered with
+  `AddKafkaRequestClient`. The client runs its own loop to read replies, so it needs no generic host and
+  works in a console application. A failure on the responder surfaces as `KafkaReplyException`, and the
+  timeout of a call covers the send as well as the wait.
+- `IKafkaReplier<TReply>`, built with `KafkaReplierBuilder` or registered with `AddKafkaReplier`: the
+  reply mechanic on its own, usable from a consumer loop with no worker involved.
+- `IKafkaReplyHandler<TKey, TValue, TReply>`, `KafkaRequestReplyConsumerWorkerBuilder` and
+  `AddKafkaRequestReplyConsumerWorker` for the worker path, which also replies with the error once
+  processing has failed. `WithPollyRetryHandler` and `WithRedisIdempotencyHandler` are available on its
+  builder.
+- `KafkaRequestClientConfig` and `KafkaReplierConfig`, each with a configuration builder that reads from
+  `IConfiguration`.
+- `KafkaReplyHeaderNames`, defaulting to `X-Correlation-Id`, `X-Reply-Topic`, `X-Reply-Partition`,
+  `X-Reply-Expires-At` and `X-Reply-Error`.
+- Request expiry. Each request carries the moment its caller stops waiting, and a responder skips one
+  that is past it by more than `RequestExpiryTolerance` (30 seconds by default).
+
+Replies are routed by assigned partition, not by consumer group. The client never subscribes and never
+commits, so no consumer group is registered on the broker: none is left behind by each restart, no
+rebalance holds replies up, and no reply can arrive before the consumer has a position.
+
+Known limits: scatter-gather, transactions and the retry topic on a request-reply worker are not
+covered. A duplicate that an idempotency check suppresses gets an error reply, not the answer of the
+first delivery.
+
 - `IReleasableIdempotencyHandler<TKey, TValue>`, an optional extension of
   `IIdempotencyHandler<TKey, TValue>` for a handler that can forget a message. The Redis handler
   implements it.
@@ -14,6 +41,10 @@
 
 ### Changed
 
+- `IKafkaBuilder` gained `AddKafkaRequestClient`, `AddKafkaReplier` and
+  `AddKafkaRequestReplyConsumerWorker`. An implementation of that interface outside this library has to
+  add them.
+- `System.Text.Json` is now 10.0.16, which fixes CVE-2026-128145 and CVE-2026-136570.
 - A worker and a retry worker are rejected when they are built if the `DefaultTimeout` of their
   consumer is not above zero. Zero is its default, and a worker polling for that long read nothing.
   Set `WithDefaultTimeout(...)` on the consumer. The request-reply worker already had this rule. The
@@ -23,15 +54,23 @@
   or value deserializer of its consumer. The retry or dead letter message used to be produced with a
   null key or value, so the payload was lost. Use a deserializer that is also a serializer, as the
   ones in this library are.
-- On a request-reply worker, the caller of a duplicate that the idempotency check suppressed now
-  receives a `KafkaReplyException` saying the request was already received. It used to get no reply
-  and time out. The answer of the first delivery is still not sent again.
 - A message whose processing ended cancelled is handled as a failed message. The error handler
   receives the `OperationCanceledException` where it used to receive `null`, the retry topic applies
   to it, and a request-reply worker replies with the error.
 
 ### Fixed
 
+- A consumer can be disposed after `Close()`. `Dispose` used to throw `ObjectDisposedException` there,
+  which broke the usual pattern of closing inside a `using` block. `Close()` now completes the disposal,
+  and a close that fails no longer stops `Dispose` from releasing the handle.
+- A worker registered with a `workerKey` is now started by the host. Its hosted service was registered
+  under the key, where the host does not look, so the worker never ran. This applies to
+  `AddKafkaConsumerWorker` and `AddKafkaRetryConsumerWorker`.
+- `IKafkaBuilder.AddKafkaProducer` now registers the producer under the given `producerKey`. It used to
+  ignore the key.
+- The `process` span of a message whose processing failed is now ended, with an error status. It used
+  to be left open and was never exported.
+- The retry count header is read and written with the invariant culture.
 - The retry worker republishes every message on its retry topic. It used to skip, and never
   republish, a message from a source worker whose consumer group differed from its own, which is the
   setup the documentation shows.
@@ -56,57 +95,6 @@
 - A consumer with `EnableRetryOnFailure` no longer retries a record that failed to deserialize. The
   retry read the next record, so the failed one was skipped and never reached the dead letter topic.
 - A consumer no longer commits past a record whose dead letter message could not be produced.
-
-## 2.2.0
-
-### Added
-
-- **Request-reply.** Send a request and wait for its answer. See
-  [docs/RequestReply](docs/RequestReply/RequestReply.md), which leads with when not to use it.
-- `IKafkaRequestClient<TKey, TValue, TReply>`, built with `KafkaRequestClientBuilder` or registered with
-  `AddKafkaRequestClient`. The client runs its own loop to read replies, so it needs no generic host and
-  works in a console application. A failure on the responder surfaces as `KafkaReplyException`, and the
-  timeout of a call covers the send as well as the wait.
-- `IKafkaReplier<TReply>`, built with `KafkaReplierBuilder` or registered with `AddKafkaReplier`: the
-  reply mechanic on its own, usable from a consumer loop with no worker involved.
-- `IKafkaReplyHandler<TKey, TValue, TReply>`, `KafkaRequestReplyConsumerWorkerBuilder` and
-  `AddKafkaRequestReplyConsumerWorker` for the worker path, which also replies with the error once
-  processing has failed. `WithPollyRetryHandler` and `WithRedisIdempotencyHandler` are available on its
-  builder.
-- `KafkaRequestClientConfig` and `KafkaReplierConfig`, each with a configuration builder that reads from
-  `IConfiguration`.
-- `KafkaReplyHeaderNames`, defaulting to `X-Correlation-Id`, `X-Reply-Topic`, `X-Reply-Partition`,
-  `X-Reply-Expires-At` and `X-Reply-Error`.
-- Request expiry. Each request carries the moment its caller stops waiting, and a responder skips one
-  that is past it by more than `RequestExpiryTolerance` (30 seconds by default).
-
-Replies are routed by assigned partition, not by consumer group. The client never subscribes and never
-commits, so no consumer group is registered on the broker: none is left behind by each restart, no
-rebalance holds replies up, and no reply can arrive before the consumer has a position.
-
-Known limits: scatter-gather, transactions, a reply to a duplicate suppressed by idempotency, and the
-retry topic on a request-reply worker are not covered.
-
-### Changed
-
-- `IKafkaBuilder` gained `AddKafkaRequestClient`, `AddKafkaReplier` and
-  `AddKafkaRequestReplyConsumerWorker`. An implementation of that interface outside this library has to
-  add them.
-- `System.Text.Json` is now 10.0.16, which fixes CVE-2026-128145 and CVE-2026-136570.
-
-### Fixed
-
-- A consumer can be disposed after `Close()`. `Dispose` used to throw `ObjectDisposedException` there,
-  which broke the usual pattern of closing inside a `using` block. `Close()` now completes the disposal,
-  and a close that fails no longer stops `Dispose` from releasing the handle.
-- A worker registered with a `workerKey` is now started by the host. Its hosted service was registered
-  under the key, where the host does not look, so the worker never ran. This applies to
-  `AddKafkaConsumerWorker` and `AddKafkaRetryConsumerWorker`.
-- `IKafkaBuilder.AddKafkaProducer` now registers the producer under the given `producerKey`. It used to
-  ignore the key.
-- The `process` span of a message whose processing failed is now ended, with an error status. It used
-  to be left open and was never exported.
-- The retry count header is read and written with the invariant culture.
 
 ## 2.1.0
 
