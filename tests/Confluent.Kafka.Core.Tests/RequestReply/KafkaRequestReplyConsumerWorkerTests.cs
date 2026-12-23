@@ -62,11 +62,13 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 
         public sealed class DelegateReplyHandler(Func<ConsumeResult<string, string>, string> handle) : IKafkaReplyHandler<string, string, string>
         {
-            public int Calls;
+            private int _calls;
+
+            public int Calls => _calls;
 
             public Task<string> HandleAsync(ConsumeResult<string, string> consumeResult, CancellationToken cancellationToken)
             {
-                Interlocked.Increment(ref Calls);
+                Interlocked.Increment(ref _calls);
 
                 return Task.FromResult(handle.Invoke(consumeResult));
             }
