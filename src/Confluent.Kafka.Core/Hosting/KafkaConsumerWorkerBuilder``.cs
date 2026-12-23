@@ -35,6 +35,7 @@ namespace Confluent.Kafka.Core.Hosting
         private static readonly Type DefaultConsumerWorkerType = typeof(KafkaConsumerWorker<TKey, TValue>);
 
         private object _workerKey;
+        private Type _workerType;
         private bool _workerConfigured;
         private IKafkaConsumer<TKey, TValue> _consumer;
         private IRetryHandler<TKey, TValue> _retryHandler;
@@ -74,7 +75,7 @@ namespace Confluent.Kafka.Core.Hosting
         {
             _builtOptions ??= new KafkaConsumerWorkerOptions<TKey, TValue>
             {
-                WorkerType = DefaultConsumerWorkerType,
+                WorkerType = _workerType ?? DefaultConsumerWorkerType,
                 LoggerFactory = LoggerFactory,
                 WorkerConfig = WorkerConfig,
                 DiagnosticsManager = _diagnosticsManager,
@@ -279,6 +280,24 @@ namespace Confluent.Kafka.Core.Hosting
                 return _builtWorker;
             }
 
+            BuildOptions();
+
+            _builtWorker = (IKafkaConsumerWorker<TKey, TValue>)Activator.CreateInstance(DefaultConsumerWorkerType, this);
+
+            return _builtWorker;
+        }
+
+        #endregion IKafkaConsumerWorkerBuilder Members
+
+        #region Internal Methods
+
+        /// <summary>
+        /// Validates what the builder was given and produces the options a worker runs on. Used by
+        /// <see cref="Build()"/> and by builders of specialised workers, which construct their own worker
+        /// type from the same options.
+        /// </summary>
+        internal IKafkaConsumerWorkerOptions<TKey, TValue> BuildOptions(Type workerType = null)
+        {
             WorkerConfig.ValidateAndThrow<KafkaConsumerWorkerConfigException>(
                 new ValidationContext(WorkerConfig, new Dictionary<object, object>
                 {
@@ -322,14 +341,12 @@ namespace Confluent.Kafka.Core.Hosting
                 WorkerConfig.EnableDiagnostics,
                 configureOptions: null);
 
-            _builtWorker = (IKafkaConsumerWorker<TKey, TValue>)Activator.CreateInstance(DefaultConsumerWorkerType, this);
+            _workerType = workerType;
 
-            return _builtWorker;
+            var options = this.ToOptions<IKafkaConsumerWorkerOptions<TKey, TValue>>();
+
+            return options;
         }
-
-        #endregion IKafkaConsumerWorkerBuilder Members
-
-        #region Internal Methods
 
         internal static IKafkaConsumerWorker<TKey, TValue> Build(
             IServiceProvider serviceProvider,

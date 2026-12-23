@@ -3,6 +3,7 @@ using Confluent.Kafka.Core.Diagnostics;
 using Confluent.Kafka.Core.Hosting;
 using Confluent.Kafka.Core.Hosting.Retry;
 using Confluent.Kafka.Core.Producer;
+using Confluent.Kafka.Core.RequestReply;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 
@@ -43,6 +44,18 @@ namespace Confluent.Kafka.Core.DependencyInjection
         IKafkaBuilder AddKafkaProducerHandlerFactory<TKey, TValue>(
             Func<IServiceProvider, IKafkaProducerHandlerFactory<TKey, TValue>> implementationFactory,
             object producerKey = null);
+
+        IKafkaBuilder AddKafkaRequestClient<TKey, TValue, TReply>(
+            Action<IServiceProvider, IKafkaRequestClientBuilder<TKey, TValue, TReply>> configureClient,
+            object clientKey = null);
+
+        IKafkaBuilder AddKafkaReplier<TReply>(
+            Action<IServiceProvider, IKafkaReplierBuilder<TReply>> configureReplier,
+            object replierKey = null);
+
+        IKafkaBuilder AddKafkaRequestReplyConsumerWorker<TKey, TValue, TReply>(
+            Action<IServiceProvider, IKafkaRequestReplyConsumerWorkerBuilder<TKey, TValue, TReply>> configureWorker,
+            object workerKey = null);
 
         IKafkaBuilder AddKafkaDiagnostics(
             Action<IServiceProvider, IKafkaEnrichmentOptionsBuilder> configureOptions = null);

@@ -128,7 +128,16 @@ namespace Confluent.Kafka.Core.Tests.Core.DependencyInjection
                     builder => builder.AddKafkaProducerHandlerFactory<Null, string>((_, _) => { }, Key)),
 
                 ("AddKafkaProducerHandlerFactory with a factory",
-                    builder => builder.AddKafkaProducerHandlerFactory<Null, string>(_ => null, Key))
+                    builder => builder.AddKafkaProducerHandlerFactory<Null, string>(_ => null, Key)),
+
+                ("AddKafkaRequestClient",
+                    builder => builder.AddKafkaRequestClient<Null, string, string>((_, _) => { }, Key)),
+
+                ("AddKafkaReplier",
+                    builder => builder.AddKafkaReplier<string>((_, _) => { }, Key)),
+
+                ("AddKafkaRequestReplyConsumerWorker",
+                    builder => builder.AddKafkaRequestReplyConsumerWorker<Null, string, string>((_, _) => { }, Key))
             };
 
             foreach (var (name, register) in registrations)
