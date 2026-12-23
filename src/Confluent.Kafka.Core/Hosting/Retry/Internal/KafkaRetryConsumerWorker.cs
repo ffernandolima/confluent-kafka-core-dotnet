@@ -8,6 +8,7 @@ using Confluent.Kafka.Core.Producer.Internal;
 using Confluent.Kafka.Core.Retry.Internal;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -133,7 +134,7 @@ namespace Confluent.Kafka.Core.Hosting.Retry.Internal
 
                 if (headers is not null && headers.TryGetValue(KafkaRetryConstants.RetryCountKey, out string headerValue))
                 {
-                    if (!int.TryParse(headerValue, out retryCount))
+                    if (!int.TryParse(headerValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out retryCount))
                     {
                         _logger.LogRetryHeaderUnexpectedType(KafkaRetryConstants.RetryCountKey, headerValue, consumeResult.Message!.Value!.SourceId);
                     }
@@ -150,7 +151,7 @@ namespace Confluent.Kafka.Core.Hosting.Retry.Internal
             {
                 var headers = consumeResult.Message!.Headers?.ToDictionary();
 
-                headers?.AddOrUpdate(KafkaRetryConstants.RetryCountKey, retryCount.ToString());
+                headers?.AddOrUpdate(KafkaRetryConstants.RetryCountKey, retryCount.ToString(CultureInfo.InvariantCulture));
             }
 
             private string GetSourceTopic(ConsumeResult<byte[], KafkaMetadataMessage> consumeResult)
