@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace Confluent.Kafka.Core.Consumer.Internal
@@ -20,6 +21,8 @@ namespace Confluent.Kafka.Core.Consumer.Internal
         private readonly IConsumer<TKey, TValue> _consumer;
         [DebuggerBrowsable(DebuggerBrowsableState.Never)]
         private readonly IKafkaConsumerOptions<TKey, TValue> _options;
+
+        private ExceptionDispatchInfo _pendingBatchException;
 
         public Handle Handle
         {
@@ -165,9 +168,7 @@ namespace Confluent.Kafka.Core.Consumer.Internal
                 }
                 else
                 {
-                    _options.RetryHandler!.Handle(
-                        executeAction: _ => consumeResult = ConsumeInternal(millisecondsTimeout),
-                        onRetryAction: (exception, _, retryAttempt) => OnConsumeRetry(exception, retryAttempt));
+                    consumeResult = ConsumeWithRetry(_ => ConsumeInternal(millisecondsTimeout));
                 }
             }
             catch (ConsumeException ex)
@@ -198,9 +199,7 @@ namespace Confluent.Kafka.Core.Consumer.Internal
                 }
                 else
                 {
-                    _options.RetryHandler!.Handle(
-                        executeAction: _ => consumeResult = ConsumeInternal(timeout),
-                        onRetryAction: (exception, _, retryAttempt) => OnConsumeRetry(exception, retryAttempt));
+                    consumeResult = ConsumeWithRetry(_ => ConsumeInternal(timeout));
                 }
             }
             catch (ConsumeException ex)
@@ -231,10 +230,7 @@ namespace Confluent.Kafka.Core.Consumer.Internal
                 }
                 else
                 {
-                    _options.RetryHandler!.Handle(
-                        executeAction: cancellationToken => consumeResult = ConsumeInternal(cancellationToken),
-                        cancellationToken: cancellationToken,
-                        onRetryAction: (exception, _, retryAttempt) => OnConsumeRetry(exception, retryAttempt));
+                    consumeResult = ConsumeWithRetry(cancellationToken => ConsumeInternal(cancellationToken), cancellationToken);
                 }
             }
             catch (ConsumeException ex)
@@ -302,11 +298,33 @@ namespace Confluent.Kafka.Core.Consumer.Internal
                 throw new ArgumentException($"{nameof(cancellationToken)} should be capable of being canceled.", nameof(cancellationToken));
             }
 
+            if (_pendingBatchException is not null)
+            {
+                var pendingBatchException = _pendingBatchException;
+
+                _pendingBatchException = null;
+
+                pendingBatchException.Throw();
+            }
+
             var consumeResults = new List<ConsumeResult<TKey, TValue>>();
 
             while (consumeResults.Count < batchSize && !cancellationToken.IsCancellationRequested)
             {
-                var consumeResult = Consume(_options.ConsumerConfig!.CancellationDelayMaxMs);
+                ConsumeResult<TKey, TValue> consumeResult;
+
+                try
+                {
+                    consumeResult = Consume(_options.ConsumerConfig!.CancellationDelayMaxMs);
+                }
+                catch (Exception ex) when (consumeResults.Count > 0)
+                {
+                    // The results already read have moved the position, so they are returned and
+                    // the failure is kept for the next call.
+                    _pendingBatchException = ExceptionDispatchInfo.Capture(ex);
+
+                    break;
+                }
 
                 if (consumeResult is not null)
                 {
@@ -731,6 +749,37 @@ namespace Confluent.Kafka.Core.Consumer.Internal
             Dispose();
         }
 
+        private ConsumeResult<TKey, TValue> ConsumeWithRetry(
+            Func<CancellationToken, ConsumeResult<TKey, TValue>> consume,
+            CancellationToken cancellationToken = default)
+        {
+            ConsumeResult<TKey, TValue> consumeResult = null;
+
+            ExceptionDispatchInfo deserializationException = null;
+
+            _options.RetryHandler!.Handle(
+                executeAction: cancellationToken =>
+                {
+                    try
+                    {
+                        consumeResult = consume.Invoke(cancellationToken);
+                    }
+                    catch (ConsumeException ex) when (ex.IsDeserializationException())
+                    {
+                        // The position is already past a record that failed to deserialize. Another
+                        // attempt would read the next record, and this one would never reach the
+                        // dead letter topic.
+                        deserializationException = ExceptionDispatchInfo.Capture(ex);
+                    }
+                },
+                cancellationToken: cancellationToken,
+                onRetryAction: (exception, _, retryAttempt) => OnConsumeRetry(exception, retryAttempt));
+
+            deserializationException?.Throw();
+
+            return consumeResult;
+        }
+
         private ConsumeResult<TKey, TValue> ConsumeInternal(int millisecondsTimeout)
         {
             ConsumeResult<TKey, TValue> consumeResult;
@@ -1011,6 +1060,9 @@ namespace Confluent.Kafka.Core.Consumer.Internal
                         consumeResult.Partition,
                         consumeResult.Offset,
                         deadLetterTopic);
+
+                    // The record reached no dead letter topic. Committing past it would leave it nowhere.
+                    return;
                 }
 
                 try
