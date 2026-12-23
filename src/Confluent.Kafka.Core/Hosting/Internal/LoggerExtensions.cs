@@ -32,6 +32,18 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public static partial void LogNoAvailableSlots(this ILogger logger);
 
         [LoggerMessage(
+            Level = LogLevel.Information,
+            Message = "The processing of the message #{MessageId} was cancelled because the worker is stopping. " +
+                      "The message has not been committed and will be delivered again.")]
+        public static partial void LogMessageProcessingCancelledByStop(this ILogger logger, object messageId);
+
+        [LoggerMessage(
+            Level = LogLevel.Debug,
+            Message = "The message #{MessageId} will be delivered again together with an earlier message of its partition. " +
+                      "The outcome of this delivery has been discarded.")]
+        public static partial void LogMessageProcessingSuperseded(this ILogger logger, object messageId);
+
+        [LoggerMessage(
             Level = LogLevel.Debug,
             Message = "Fetching has been paused while the messages already taken are processed. The consumer is still polled.")]
         public static partial void LogFetchingPaused(this ILogger logger);

@@ -278,7 +278,11 @@ Keep `UnavailableProcessingSlotsDelay` and `PendingProcessingDelay` well below `
 
 When the host stops, a worker takes no new message and waits for the ones it has already dispatched. Every `PendingProcessingDelay` it commits the ones that completed, runs the failure steps for the ones that faulted and polls the paused consumer, which keeps it in its group. It returns when none is left. The worker puts no timeout on this wait, so a handler that never returns keeps the worker from finishing.
 
-The `CancellationToken` a handler receives is cancelled when the host stops. A handler that does not react to it runs to its end and its message is committed as usual. Processing that ends as cancelled, for instance because the handler threw an `OperationCanceledException`, is handled as a failure with that exception: the message is not committed unless `CommitFaultedMessages` is on, and the retry topic, the DLT and the error handler apply to it as they do to any other failure.
+The `CancellationToken` a handler receives is cancelled when the host stops. A handler that does not react to it runs to its end and its message is committed as usual.
+
+Processing that the stop cancelled counts as not done. This covers a handler that threw an `OperationCanceledException` after the stop was requested, a message that was still waiting for a processing slot, and a message of the retry worker that was still waiting for its `RetryTopicDelay`. Such a message is not committed, whatever `CommitFaultedMessages` says, and it reaches neither the retry topic, the DLT nor the error handler. The later messages of its partition that were already dispatched are not committed either, since their offsets would cover it. All of them are delivered again when a worker starts, so a handler may see a message twice across a restart.
+
+Processing that ends as cancelled while the host is running, for instance because the handler threw an `OperationCanceledException` of its own, is handled as a failure with that exception.
 
 | [Go Back](/docs/Usage.md) |
 |---------------------------|

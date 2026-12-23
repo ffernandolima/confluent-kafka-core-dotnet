@@ -41,14 +41,9 @@ namespace Confluent.Kafka.Core.Hosting.Retry.Internal
 
                 Logger.LogDelayingRetryUntil(DateTime.UtcNow.Add(retryDelayDiff));
 
-                try
-                {
-                    await Task.Delay(retryDelayDiff, cancellationToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
+                // A stopping worker cancels the wait. The message then stays unprocessed and is delivered
+                // again, so it is not sent back to its source topic before its delay has passed.
+                await Task.Delay(retryDelayDiff, cancellationToken).ConfigureAwait(false);
             }
         }
 

@@ -26,6 +26,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         private readonly IKafkaConsumerWorkerOptions<TKey, TValue> _options;
 
         private bool _fetchingPaused;
+        private CancellationToken _stoppingToken;
 
         protected internal ILogger Logger { get; }
         protected internal string ServiceName { get; }
@@ -95,6 +96,8 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public virtual async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             Logger.LogWorkerExecuting(ServiceName);
+
+            _stoppingToken = stoppingToken;
 
             try
             {
@@ -290,7 +293,14 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                         break;
                     }
 
-                    if (!workItem.IsFaulted && !workItem.IsCanceled)
+                    if (workItem.IsSuperseded)
+                    {
+                        if (!workItem.IsHandled)
+                        {
+                            await HandleSupersededWorkItemAsync(workItem).ConfigureAwait(false);
+                        }
+                    }
+                    else if (!workItem.IsFaulted && !workItem.IsCanceled)
                     {
                         Commit(workItem);
 
@@ -299,6 +309,15 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                         if (!workItem.IsHandled)
                         {
                             HandleCompletedWorkItem(workItem);
+                        }
+                    }
+                    else if (await IsCancelledByStopAsync(workItem).ConfigureAwait(false))
+                    {
+                        SupersedeFollowingWorkItems(workItem);
+
+                        if (!workItem.IsHandled)
+                        {
+                            HandleUnprocessedWorkItem(workItem);
                         }
                     }
                     else
@@ -328,9 +347,19 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                         continue;
                     }
 
-                    if (!workItem.IsFaulted && !workItem.IsCanceled)
+                    if (workItem.IsSuperseded)
+                    {
+                        await HandleSupersededWorkItemAsync(workItem).ConfigureAwait(false);
+                    }
+                    else if (!workItem.IsFaulted && !workItem.IsCanceled)
                     {
                         HandleCompletedWorkItem(workItem);
+                    }
+                    else if (await IsCancelledByStopAsync(workItem).ConfigureAwait(false))
+                    {
+                        SupersedeFollowingWorkItems(workItem);
+
+                        HandleUnprocessedWorkItem(workItem);
                     }
                     else
                     {
@@ -614,6 +643,94 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                     {
                         Logger.LogErrorHandlerFailure(ex, messageId);
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Processing that the stopping worker cancelled did not fail: the message was not processed.
+        /// It is left uncommitted, so it is delivered again when a worker starts.
+        /// </summary>
+        protected virtual void HandleUnprocessedWorkItem(BackgroundWorkItem<TKey, TValue> workItem)
+        {
+            try
+            {
+                Logger.LogMessageProcessingCancelledByStop(workItem.MessageId);
+            }
+            finally
+            {
+                workItem.TaskActivity!.TraceActivity?.Dispose();
+
+                workItem.SetHandled();
+            }
+        }
+
+        /// <summary>
+        /// The message is delivered again, so what this delivery ended with decides nothing: it is
+        /// neither committed nor sent to the retry topic, the dead letter topic or the error handler.
+        /// </summary>
+        protected virtual async Task HandleSupersededWorkItemAsync(BackgroundWorkItem<TKey, TValue> workItem)
+        {
+            var activity = workItem.TaskActivity!.TraceActivity;
+
+            var exception = await workItem.GetExceptionAsync().ConfigureAwait(false);
+
+            try
+            {
+                Logger.LogMessageProcessingSuperseded(workItem.MessageId);
+
+                if (exception is null)
+                {
+                    _options.DiagnosticsManager!.Enrich(activity, workItem.ConsumeResult, _options);
+                }
+                else
+                {
+                    _options.DiagnosticsManager!.Enrich(activity, exception, workItem.ConsumeResult, _options);
+                }
+
+                RecordProcessingMetrics(workItem, exception);
+            }
+            finally
+            {
+                activity?.SetStatus(exception is null ? ActivityStatusCode.Ok : ActivityStatusCode.Error);
+                activity?.Dispose();
+
+                workItem.SetHandled();
+            }
+        }
+
+        private async Task<bool> IsCancelledByStopAsync(BackgroundWorkItem<TKey, TValue> workItem)
+        {
+            if (workItem.IsCancelledByStop)
+            {
+                return true;
+            }
+
+            // Handled as a failure before the stop was requested. That decision stands.
+            if (workItem.IsHandled || !_stoppingToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            var exception = await workItem.GetExceptionAsync().ConfigureAwait(false);
+
+            if (workItem.IsCanceled || exception is OperationCanceledException)
+            {
+                workItem.SetCancelledByStop();
+            }
+
+            return workItem.IsCancelledByStop;
+        }
+
+        // A later message of the same partition must not be committed, or its offset would cover this one.
+        private void SupersedeFollowingWorkItems(BackgroundWorkItem<TKey, TValue> workItem)
+        {
+            foreach (var followingWorkItem in WorkItems)
+            {
+                if (!ReferenceEquals(followingWorkItem, workItem) &&
+                    followingWorkItem.ConsumeResult.TopicPartition == workItem.ConsumeResult.TopicPartition)
+                {
+                    followingWorkItem.SetSuperseded();
                 }
             }
         }

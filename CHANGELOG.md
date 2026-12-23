@@ -75,6 +75,12 @@ first delivery.
   `KafkaRequestClientConfigException`, `KafkaReplierConfigException`, `TopicPartitionException`,
   `AsyncLockOptionsException`, `PollyRetryHandlerOptionsException` and
   `RedisIdempotencyHandlerOptionsException`. `Results` is unchanged.
+- A message whose processing is cancelled because the worker is stopping is no longer handled as a
+  failure. It is left uncommitted, whatever `CommitFaultedMessages` says, and it reaches neither the
+  retry topic, the dead letter topic nor the error handler, so it is delivered again when a worker
+  starts. The later messages of its partition that were already dispatched are not committed either.
+  A request-reply worker sends no error reply for such a request. Processing cancelled for another
+  reason is still a failure.
 
 ### Fixed
 
@@ -127,6 +133,10 @@ first delivery.
   removed from the group: the offset of the message could no longer be committed and the message was
   delivered again. The worker now pauses its partitions and keeps polling, also while it waits for
   the messages in flight at shutdown.
+- The retry worker no longer sends a message back to its source topic before `RetryTopicDelay` has
+  passed when it is stopped during the wait. The message stays on the retry topic and is read again.
+- A message that was still waiting for a processing slot when the worker stopped is no longer sent to
+  the retry topic or the dead letter topic.
 
 ## 2.1.0
 

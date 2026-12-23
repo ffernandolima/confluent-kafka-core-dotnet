@@ -10,6 +10,13 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         private Exception _exception;
 
         public bool IsHandled { get; private set; }
+        public bool IsCancelledByStop { get; private set; }
+
+        /// <summary>
+        /// Set when an earlier message of the same partition is left to be delivered again, which
+        /// brings this one back as well.
+        /// </summary>
+        public bool IsSuperseded { get; private set; }
         public object MessageId { get; private set; }
         public TaskActivity TaskActivity { get; private set; }
         public ConsumeResult<TKey, TValue> ConsumeResult { get; private set; }
@@ -58,6 +65,16 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public void SetHandled()
         {
             IsHandled = true;
+        }
+
+        public void SetCancelledByStop()
+        {
+            IsCancelledByStop = true;
+        }
+
+        public void SetSuperseded()
+        {
+            IsSuperseded = true;
         }
     }
 }

@@ -234,6 +234,9 @@ request-reply worker, so its defaults differ:
   already holds, and that covers a first attempt that is still running. When a first attempt fails, a
   handler that implements `IReleasableIdempotencyHandler`, as the Redis one does, forgets the id, so
   the request is processed if it is delivered again.
+- The responder stops while the request is handled: when the handler reacts to the cancellation, the
+  request is not committed and no error reply is sent. It is read again when a responder starts, and
+  answered then unless it has expired.
 
 ### Expired requests :hourglass:
 
