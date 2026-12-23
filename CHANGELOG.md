@@ -30,6 +30,7 @@ rebalance holds replies up, and no reply can arrive before the consumer has a po
 Known limits: scatter-gather, transactions and the retry topic on a request-reply worker are not
 covered. A duplicate that an idempotency check suppresses gets an error reply, not the answer of the
 first delivery.
+
 - `IReleasableIdempotencyHandler<TKey, TValue>`, an optional extension of
   `IIdempotencyHandler<TKey, TValue>` for a handler that can forget a message. The Redis handler
   implements it.
