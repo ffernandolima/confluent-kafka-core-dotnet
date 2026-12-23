@@ -20,8 +20,9 @@ namespace Confluent.Kafka.Core.Tests.Core
 {
     public sealed class DisposalTests
     {
-        // Nothing listens here, so the clients are created and disposed without ever connecting.
-        private const string UnreachableBootstrapServers = "127.0.0.1:1";
+        // The real clients are pointed at the broker: one that is created against an address where nothing
+        // listens and disposed at once can crash the native library on Linux.
+        private const string BootstrapServers = "localhost:9092";
 
         [Fact]
         public void Consumer_DisposedTwice_DoesNotThrow()
@@ -121,7 +122,7 @@ namespace Confluent.Kafka.Core.Tests.Core
             var producer = new KafkaProducerBuilder<Null, string>(
                 new KafkaProducerConfig
                 {
-                    BootstrapServers = UnreachableBootstrapServers,
+                    BootstrapServers = BootstrapServers,
                     EnableLogging = false,
                     EnableDiagnostics = false
                 })
@@ -249,7 +250,7 @@ namespace Confluent.Kafka.Core.Tests.Core
             var consumer = new KafkaConsumerBuilder<Null, string>(
                 new KafkaConsumerConfig
                 {
-                    BootstrapServers = UnreachableBootstrapServers,
+                    BootstrapServers = BootstrapServers,
                     GroupId = $"disposal-test-group-{Guid.NewGuid():N}",
                     EnableAutoCommit = false,
                     EnableLogging = loggerFactory is not null,

@@ -1,5 +1,7 @@
 ﻿using Confluent.Kafka.Core.Consumer;
+using Confluent.Kafka.Core.Conversion.Internal;
 using Confluent.Kafka.Core.RequestReply;
+using Confluent.Kafka.Core.RequestReply.Internal;
 using Confluent.Kafka.Core.Tests.Core.Fakes;
 using Microsoft.Extensions.Configuration;
 using System;
@@ -13,8 +15,9 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 
     public sealed class KafkaRequestClientBuilderTests
     {
-        // Nothing listens here, so a client built against it never connects.
-        private const string UnreachableBootstrapServers = "127.0.0.1:1";
+        // A real client is pointed at the broker: one that is created against an address where nothing
+        // listens and disposed at once can crash the native library on Linux.
+        private const string BootstrapServers = "localhost:9092";
 
         [Fact]
         public void Build_WithAProducerAndAReplyConsumer_BuildsTheClientOnce()
@@ -124,11 +127,11 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             var builder = new KafkaRequestClientBuilder<string, string, string>()
                 .WithProducer(producer => producer
                     .WithProducerConfiguration(producerConfig => producerConfig
-                        .WithBootstrapServers(UnreachableBootstrapServers)
+                        .WithBootstrapServers(BootstrapServers)
                         .WithEnableLogging(false)))
                 .WithReplyConsumer(consumer => consumer
                     .WithConsumerConfiguration(consumerConfig => consumerConfig
-                        .WithBootstrapServers(UnreachableBootstrapServers)
+                        .WithBootstrapServers(BootstrapServers)
                         .WithEnableAutoCommit(false)
                         .WithEnableAutoOffsetStore(false)
                         .WithEnableLogging(false)))
@@ -151,15 +154,25 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
                 .WithProducer(KafkaMocks.CreateProducer<string, string>().Object)
                 .WithReplyConsumer(consumer => consumer
                     .WithConsumerConfiguration(consumerConfig => consumerConfig
-                        .WithBootstrapServers(UnreachableBootstrapServers)
+                        .WithBootstrapServers(BootstrapServers)
                         .WithEnableAutoCommit(true)
                         .WithEnableLogging(false)))
                 .WithClientConfiguration(client => client.WithReplyTopic(ReplyTopic));
 
             // Act & Assert
-            var exception = Assert.Throws<KafkaConsumerConfigException>(builder.Build);
+            try
+            {
+                var exception = Assert.Throws<KafkaConsumerConfigException>(builder.Build);
 
-            Assert.Contains(exception.Results, result => result.MemberNames.Contains(nameof(KafkaConsumerConfig.EnableAutoCommit)));
+                Assert.Contains(exception.Results, result => result.MemberNames.Contains(nameof(KafkaConsumerConfig.EnableAutoCommit)));
+            }
+            finally
+            {
+                // The builder rejected the consumer it had built in place, so nothing else disposes it.
+                var options = ((IOptionsConverter<KafkaRequestClientOptions<string, string, string>>)builder).ToOptions();
+
+                options.ReplyConsumer.Dispose();
+            }
         }
 
         [Fact]
