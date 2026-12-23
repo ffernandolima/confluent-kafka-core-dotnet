@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee`. `EnableMessageOrderGuarantee` was
+  the one worker setting with no `With*` method, so it could only be set on the config object or bound
+  from `IConfiguration`. An implementation of that interface outside this library has to add the method.
+- Every package now carries the repository README, and a `.snupkg` symbol package is built next to it.
+  The symbols point at the exact commit through Source Link, so a debugger can step into the library.
+
+### Changed
+
+- **Source-breaking.** `KafkaRetryConsumerWorkerServiceCollectionExtensions` moved from the
+  `Confluent.Kafka.Core.Hosting.Retry` namespace to `Microsoft.Extensions.DependencyInjection`, where
+  every other `Add*` extension already is. A file that calls `services.AddKafkaRetryConsumerWorker(...)`
+  now needs `using Microsoft.Extensions.DependencyInjection;`, and a reference to the class by its full
+  name has to be updated. An assembly compiled against an earlier version has to be recompiled.
+  `IKafkaBuilder.AddKafkaRetryConsumerWorker` is not affected.
+- The message of a validation exception now lists each failed rule on its own line, after the sentence
+  it already had. It used to say only that validation had failed, and the rules had to be read from
+  `Results`. This applies to `KafkaConsumerConfigException`, `KafkaProducerConfigException`,
+  `KafkaConsumerWorkerConfigException`, `KafkaRetryConsumerWorkerConfigException`,
+  `KafkaRequestClientConfigException`, `KafkaReplierConfigException`, `TopicPartitionException`,
+  `AsyncLockOptionsException`, `PollyRetryHandlerOptionsException` and
+  `RedisIdempotencyHandlerOptionsException`. `Results` is unchanged.
+
+### Fixed
+
+- A negative delay is rejected when a worker is built. `KafkaConsumerWorkerConfig` and
+  `KafkaRetryConsumerWorkerConfig` only rejected an infinite delay, so another negative value passed
+  validation and `Task.Delay` threw when the worker waited.
+- A negative `RetryCount` is rejected on `KafkaRetryConsumerWorkerConfig`.
+- A `DefaultBatchSize` of zero or less is rejected on `KafkaConsumerConfig`. It used to pass validation
+  and make `ConsumeBatch()` throw.
+
 ## 2.2.0
 
 ### Added
