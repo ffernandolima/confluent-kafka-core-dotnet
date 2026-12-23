@@ -30,6 +30,11 @@ builder.Services.AddKafka(builder =>
 
 By default, producers are going to be registered as **Singleton**.
 
+> [!NOTE]
+> Disposing a producer flushes it for `DefaultTimeout` first, which is zero unless you set it. A message
+> sent with `Produce` and not yet delivered is then dropped. Await `ProduceAsync`, call `Flush`, or set
+> `DefaultTimeout` if every message has to leave before the producer goes away.
+
 ### Producer Configurations :gear:
 
 Some configurations should be pointed out as they enable custom behaviors:
@@ -76,6 +81,11 @@ builder.Services.AddKafka(builder =>
 ```
 
 By default, consumers are going to be registered as **Singleton**.
+
+> [!NOTE]
+> Disposing a consumer closes it first, so it leaves its consumer group right away. Calling `Close()`
+> yourself and disposing afterwards, as a `using` block does, works too. After either call the consumer
+> can no longer be used.
 
 > [!NOTE]
 > As of `Confluent.Kafka` 2.15.0, calling `StoreOffset` or `Commit` with an end-of-partition consume result

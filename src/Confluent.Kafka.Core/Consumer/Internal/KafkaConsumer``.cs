@@ -723,6 +723,12 @@ namespace Confluent.Kafka.Core.Consumer.Internal
             CheckDisposed();
 
             _consumer.Close();
+
+            // The underlying consumer releases its handle as part of a successful Close,
+            // so the rest of the disposal is completed here and a later Dispose finds nothing left to do.
+            _closed = true;
+
+            Dispose();
         }
 
         private ConsumeResult<TKey, TValue> ConsumeInternal(int millisecondsTimeout)
@@ -1046,6 +1052,7 @@ namespace Confluent.Kafka.Core.Consumer.Internal
 
         #region IDisposable Members
 
+        private bool _closed;
         private bool _disposed;
 
         private void Dispose(bool disposing)
@@ -1054,7 +1061,20 @@ namespace Confluent.Kafka.Core.Consumer.Internal
             {
                 if (disposing)
                 {
-                    _consumer?.Close();
+                    if (!_closed)
+                    {
+                        try
+                        {
+                            _consumer?.Close();
+                        }
+                        catch (Exception ex)
+                        {
+                            // Closing may fail, for instance when a rebalance handler throws.
+                            // The handle and the dead letter producer still have to be released.
+                            _logger.LogConsumerCloseFailure(ex);
+                        }
+                    }
+
                     _consumer?.Dispose();
 
                     _options.DeadLetterProducer?.Dispose();
