@@ -1,6 +1,7 @@
 ﻿using Confluent.Kafka.Core.Consumer.Internal;
 using Confluent.Kafka.Core.Conversion.Internal;
 using Confluent.Kafka.Core.Diagnostics.Internal;
+using Confluent.Kafka.Core.Idempotency;
 using Confluent.Kafka.Core.Internal;
 using Confluent.Kafka.Core.Models;
 using Confluent.Kafka.Core.Models.Internal;
@@ -46,6 +47,16 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             Exceptions = [];
             WorkItems = [];
             _options = options;
+
+            if (options.WorkerConfig!.EnableRetryTopic)
+            {
+                var unresolvedExceptionTypeFilters = options.WorkerConfig!.RetryTopicSpecification!.UnresolvedExceptionTypeFilters;
+
+                if (unresolvedExceptionTypeFilters.Count > 0)
+                {
+                    Logger.LogRetryTopicExceptionTypeFiltersUnresolved(string.Join(", ", unresolvedExceptionTypeFilters));
+                }
+            }
         }
 
         public virtual async Task StartAsync(CancellationToken cancellationToken)
@@ -155,7 +166,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             {
                 consumeResults = _options.Consumer!.ConsumeBatch(AsyncLock.CurrentCount);
             }
-            catch (ArgumentException aex) when (aex.Message == "batchSize cannot be less than or equal to zero.")
+            catch (ArgumentException aex) when (aex.ParamName == "batchSize")
             {
                 Exceptions.Add(aex);
 
@@ -331,6 +342,8 @@ namespace Confluent.Kafka.Core.Hosting.Internal
 
                         Logger.LogCurrentThreadBlocked(messageId, stopwatch.Elapsed);
 
+                        var idempotencyRecorded = false;
+
                         if (_options.WorkerConfig!.EnableIdempotency)
                         {
                             Logger.LogIdempotencyEnabled(messageId);
@@ -344,7 +357,13 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                             {
                                 Logger.LogMessageAlreadyProcessed(messageId);
 
+                                await HandleDuplicateConsumeResultAsync(consumeResult, cancellationToken).ConfigureAwait(false);
+
                                 return;
+                            }
+                            else
+                            {
+                                idempotencyRecorded = true;
                             }
                         }
                         else
@@ -359,23 +378,34 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                             }
                         }
 
-                        if (_options.WorkerConfig!.EnableRetryOnFailure)
+                        try
                         {
-                            Logger.LogRetryStrategyEnabled(messageId);
+                            if (_options.WorkerConfig!.EnableRetryOnFailure)
+                            {
+                                Logger.LogRetryStrategyEnabled(messageId);
 
-                            await _options.RetryHandler!.HandleAsync(
-                                executeAction: async cancellationToken =>
-                                    await HandleFetchedConsumeResultAsync(consumeResult, cancellationToken).ConfigureAwait(false),
-                                cancellationToken: cancellationToken,
-                                onRetryAction: (exception, _, retryAttempt) =>
-                                    Logger.LogMessageProcessingRetryFailure(exception, messageId, retryAttempt))
-                            .ConfigureAwait(false);
+                                await _options.RetryHandler!.HandleAsync(
+                                    executeAction: async cancellationToken =>
+                                        await HandleFetchedConsumeResultAsync(consumeResult, cancellationToken).ConfigureAwait(false),
+                                    cancellationToken: cancellationToken,
+                                    onRetryAction: (exception, _, retryAttempt) =>
+                                        Logger.LogMessageProcessingRetryFailure(exception, messageId, retryAttempt))
+                                .ConfigureAwait(false);
+                            }
+                            else
+                            {
+                                Logger.LogRetryStrategyDisabled(messageId);
+
+                                await HandleFetchedConsumeResultAsync(consumeResult, cancellationToken).ConfigureAwait(false);
+                            }
                         }
-                        else
+                        catch when (idempotencyRecorded)
                         {
-                            Logger.LogRetryStrategyDisabled(messageId);
+                            // The message was recorded before it was processed. Left recorded, it would be
+                            // skipped as already processed when it is delivered again.
+                            await ReleaseIdempotencyAsync(consumeResult, messageId).ConfigureAwait(false);
 
-                            await HandleFetchedConsumeResultAsync(consumeResult, cancellationToken).ConfigureAwait(false);
+                            throw;
                         }
                     }
                     finally
@@ -416,6 +446,26 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         protected virtual Task BeforeProcessingAsync(ConsumeResult<TKey, TValue> consumeResult, CancellationToken cancellationToken) => Task.CompletedTask;
 
         protected virtual Task AfterProcessingAsync(ConsumeResult<TKey, TValue> consumeResult, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        protected virtual Task HandleDuplicateConsumeResultAsync(ConsumeResult<TKey, TValue> consumeResult, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        private async Task ReleaseIdempotencyAsync(ConsumeResult<TKey, TValue> consumeResult, object messageId)
+        {
+            if (_options.IdempotencyHandler is not IReleasableIdempotencyHandler<TKey, TValue> releasableIdempotencyHandler)
+            {
+                return;
+            }
+
+            try
+            {
+                // Not the processing token: a message cancelled by a stopping worker still has to be released.
+                await releasableIdempotencyHandler.ReleaseAsync(consumeResult.Message!.Value, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogIdempotencyReleaseFailure(ex, messageId);
+            }
+        }
 
         protected virtual void HandleCompletedWorkItem(BackgroundWorkItem<TKey, TValue> workItem)
         {

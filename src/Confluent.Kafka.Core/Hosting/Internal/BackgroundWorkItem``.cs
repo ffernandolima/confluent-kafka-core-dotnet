@@ -35,7 +35,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
 
         public async Task<Exception> GetExceptionAsync()
         {
-            if (!TaskActivity.ExecutingTask!.IsFaulted)
+            if (!TaskActivity.ExecutingTask!.IsFaulted && !TaskActivity.ExecutingTask!.IsCanceled)
             {
                 return null;
             }

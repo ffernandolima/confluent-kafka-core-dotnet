@@ -1,4 +1,6 @@
-﻿using Confluent.Kafka.Core.Hosting.Internal;
+﻿using Confluent.Kafka.Core.Consumer;
+using Confluent.Kafka.Core.Consumer.Internal;
+using Confluent.Kafka.Core.Hosting.Internal;
 using Confluent.Kafka.Core.Idempotency.Internal;
 using Confluent.Kafka.Core.Producer.Internal;
 using Confluent.Kafka.Core.Retry;
@@ -96,6 +98,16 @@ namespace Confluent.Kafka.Core.Hosting
                     yield return new ValidationResult(
                         $"{MessageOrderGuaranteeConstants.MessageOrderGuaranteeKeyHandler} cannot be null when {nameof(workerConfig.EnableMessageOrderGuarantee)} is enabled.",
                         [MessageOrderGuaranteeConstants.MessageOrderGuaranteeKeyHandler, nameof(workerConfig.EnableMessageOrderGuarantee)]);
+                }
+
+                // The worker polls for this long. At zero it reads nothing.
+                if (validationContext.Items.TryGetValue(KafkaConsumerConstants.ConsumerConfig, out object consumerConfig) &&
+                    consumerConfig is IKafkaConsumerConfig kafkaConsumerConfig &&
+                    kafkaConsumerConfig.DefaultTimeout <= TimeSpan.Zero)
+                {
+                    yield return new ValidationResult(
+                        $"{nameof(kafkaConsumerConfig.DefaultTimeout)} of the consumer must be greater than zero.",
+                        [nameof(kafkaConsumerConfig.DefaultTimeout)]);
                 }
             }
 

@@ -30,7 +30,24 @@ namespace Confluent.Kafka.Core.Threading.Internal
                 semaphoreTasks.Add(semaphore.WaitAsync(cancellationToken));
             }
 
-            await Task.WhenAll(semaphoreTasks).ConfigureAwait(false);
+            try
+            {
+                await Task.WhenAll(semaphoreTasks).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Every wait has ended by now. A slot granted by one semaphore while another wait was
+                // cancelled would otherwise stay taken.
+                for (var i = semaphoreTasks.Count - 1; i >= 0; i--)
+                {
+                    if (semaphoreTasks[i].Status == TaskStatus.RanToCompletion)
+                    {
+                        _semaphores[i].Release();
+                    }
+                }
+
+                throw;
+            }
         }
 
         public void Release()

@@ -4,41 +4,6 @@
 
 ### Added
 
-- `IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee`. `EnableMessageOrderGuarantee` was
-  the one worker setting with no `With*` method, so it could only be set on the config object or bound
-  from `IConfiguration`. An implementation of that interface outside this library has to add the method.
-- Every package now carries the repository README, and a `.snupkg` symbol package is built next to it.
-  The symbols point at the exact commit through Source Link, so a debugger can step into the library.
-
-### Changed
-
-- **Source-breaking.** `KafkaRetryConsumerWorkerServiceCollectionExtensions` moved from the
-  `Confluent.Kafka.Core.Hosting.Retry` namespace to `Microsoft.Extensions.DependencyInjection`, where
-  every other `Add*` extension already is. A file that calls `services.AddKafkaRetryConsumerWorker(...)`
-  now needs `using Microsoft.Extensions.DependencyInjection;`, and a reference to the class by its full
-  name has to be updated. An assembly compiled against an earlier version has to be recompiled.
-  `IKafkaBuilder.AddKafkaRetryConsumerWorker` is not affected.
-- The message of a validation exception now lists each failed rule on its own line, after the sentence
-  it already had. It used to say only that validation had failed, and the rules had to be read from
-  `Results`. This applies to `KafkaConsumerConfigException`, `KafkaProducerConfigException`,
-  `KafkaConsumerWorkerConfigException`, `KafkaRetryConsumerWorkerConfigException`,
-  `KafkaRequestClientConfigException`, `KafkaReplierConfigException`, `TopicPartitionException`,
-  `AsyncLockOptionsException`, `PollyRetryHandlerOptionsException` and
-  `RedisIdempotencyHandlerOptionsException`. `Results` is unchanged.
-
-### Fixed
-
-- A negative delay is rejected when a worker is built. `KafkaConsumerWorkerConfig` and
-  `KafkaRetryConsumerWorkerConfig` only rejected an infinite delay, so another negative value passed
-  validation and `Task.Delay` threw when the worker waited.
-- A negative `RetryCount` is rejected on `KafkaRetryConsumerWorkerConfig`.
-- A `DefaultBatchSize` of zero or less is rejected on `KafkaConsumerConfig`. It used to pass validation
-  and make `ConsumeBatch()` throw.
-
-## 2.2.0
-
-### Added
-
 - **Request-reply.** Send a request and wait for its answer. See
   [docs/RequestReply](docs/RequestReply/RequestReply.md), which leads with when not to use it.
 - `IKafkaRequestClient<TKey, TValue, TReply>`, built with `KafkaRequestClientBuilder` or registered with
@@ -62,8 +27,22 @@ Replies are routed by assigned partition, not by consumer group. The client neve
 commits, so no consumer group is registered on the broker: none is left behind by each restart, no
 rebalance holds replies up, and no reply can arrive before the consumer has a position.
 
-Known limits: scatter-gather, transactions, a reply to a duplicate suppressed by idempotency, and the
-retry topic on a request-reply worker are not covered.
+Known limits: scatter-gather, transactions and the retry topic on a request-reply worker are not
+covered. A duplicate that an idempotency check suppresses gets an error reply, not the answer of the
+first delivery.
+
+- `IReleasableIdempotencyHandler<TKey, TValue>`, an optional extension of
+  `IIdempotencyHandler<TKey, TValue>` for a handler that can forget a message. The Redis handler
+  implements it.
+- `RetrySpecification.UnresolvedExceptionTypeFilters` lists the exception type filters that did not
+  resolve to a type. The Polly retry handler, and a worker with the retry topic enabled, log them once
+  as a warning. They used to be ignored without notice. A type from outside the core library has to be
+  given by its assembly-qualified name.
+- `IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee`. `EnableMessageOrderGuarantee` was
+  the one worker setting with no `With*` method, so it could only be set on the config object or bound
+  from `IConfiguration`. An implementation of that interface outside this library has to add the method.
+- Every package now carries the repository README, and a `.snupkg` symbol package is built next to it.
+  The symbols point at the exact commit through Source Link, so a debugger can step into the library.
 
 ### Changed
 
@@ -71,6 +50,31 @@ retry topic on a request-reply worker are not covered.
   `AddKafkaRequestReplyConsumerWorker`. An implementation of that interface outside this library has to
   add them.
 - `System.Text.Json` is now 10.0.16, which fixes CVE-2026-128145 and CVE-2026-136570.
+- A worker and a retry worker are rejected when they are built if the `DefaultTimeout` of their
+  consumer is not above zero. Zero is its default, and a worker polling for that long read nothing.
+  Set `WithDefaultTimeout(...)` on the consumer. The request-reply worker already had this rule. The
+  failure is a `KafkaConsumerWorkerConfigException` or a `KafkaRetryConsumerWorkerConfigException`.
+- A worker with `EnableRetryTopic` or `EnableDeadLetterTopic`, and a retry worker with
+  `EnableDeadLetterTopic`, is rejected when it is built if no serializer can be derived from the key
+  or value deserializer of its consumer. The retry or dead letter message used to be produced with a
+  null key or value, so the payload was lost. Use a deserializer that is also a serializer, as the
+  ones in this library are.
+- A message whose processing ended cancelled is handled as a failed message. The error handler
+  receives the `OperationCanceledException` where it used to receive `null`, the retry topic applies
+  to it, and a request-reply worker replies with the error.
+- **Source-breaking.** `KafkaRetryConsumerWorkerServiceCollectionExtensions` moved from the
+  `Confluent.Kafka.Core.Hosting.Retry` namespace to `Microsoft.Extensions.DependencyInjection`, where
+  every other `Add*` extension already is. A file that calls `services.AddKafkaRetryConsumerWorker(...)`
+  now needs `using Microsoft.Extensions.DependencyInjection;`, and a reference to the class by its full
+  name has to be updated. An assembly compiled against an earlier version has to be recompiled.
+  `IKafkaBuilder.AddKafkaRetryConsumerWorker` is not affected.
+- The message of a validation exception now lists each failed rule on its own line, after the sentence
+  it already had. It used to say only that validation had failed, and the rules had to be read from
+  `Results`. This applies to `KafkaConsumerConfigException`, `KafkaProducerConfigException`,
+  `KafkaConsumerWorkerConfigException`, `KafkaRetryConsumerWorkerConfigException`,
+  `KafkaRequestClientConfigException`, `KafkaReplierConfigException`, `TopicPartitionException`,
+  `AsyncLockOptionsException`, `PollyRetryHandlerOptionsException` and
+  `RedisIdempotencyHandlerOptionsException`. `Results` is unchanged.
 
 ### Fixed
 
@@ -85,6 +89,36 @@ retry topic on a request-reply worker are not covered.
 - The `process` span of a message whose processing failed is now ended, with an error status. It used
   to be left open and was never exported.
 - The retry count header is read and written with the invariant culture.
+- The retry worker republishes every message on its retry topic. It used to skip, and never
+  republish, a message from a source worker whose consumer group differed from its own, which is the
+  setup the documentation shows.
+- `ConsumeBatch` returns the messages it has already read when a later read fails, and throws that
+  failure on the next call. The messages used to be dropped although the consumer had moved past
+  them.
+- A message whose processing ended cancelled while a trace listener was active is sent to the retry
+  topic or the dead letter topic. Handling it used to fail before either message was produced.
+- With idempotency enabled, a message whose processing failed is no longer skipped as already
+  processed when it is delivered again. This needs a handler that implements
+  `IReleasableIdempotencyHandler<TKey, TValue>`.
+- The Redis idempotency handler keeps expiring old message ids after an expiration pass fails. One
+  error used to stop the expiration until the handler was created again.
+- A worker that processes in parallel no longer keeps one lock in memory for every distinct message
+  key it has seen. The lock of a key is dropped once nothing holds it or waits on it.
+- Messages with equal `byte[]` keys are processed one at a time when `MaxDegreeOfParallelism` is
+  above 1. The keys were compared by reference, so two messages with the same key ran side by side.
+  This is the key type of the retry worker.
+- A processing slot is no longer lost when a message that waits for the lock of its key is cancelled.
+- The worker waits `UnavailableProcessingSlotsDelay`, and not `ExceptionDelay`, when its processing
+  slots fill up between its check and its poll.
+- A consumer with `EnableRetryOnFailure` no longer retries a record that failed to deserialize. The
+  retry read the next record, so the failed one was skipped and never reached the dead letter topic.
+- A consumer no longer commits past a record whose dead letter message could not be produced.
+- A negative delay is rejected when a worker is built. `KafkaConsumerWorkerConfig` and
+  `KafkaRetryConsumerWorkerConfig` only rejected an infinite delay, so another negative value passed
+  validation and `Task.Delay` threw when the worker waited.
+- A negative `RetryCount` is rejected on `KafkaRetryConsumerWorkerConfig`.
+- A `DefaultBatchSize` of zero or less is rejected on `KafkaConsumerConfig`. It used to pass validation
+  and make `ConsumeBatch()` throw.
 
 ## 2.1.0
 

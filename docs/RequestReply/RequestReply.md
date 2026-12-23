@@ -228,8 +228,12 @@ request-reply worker, so its defaults differ:
   retried later would run again for a caller that already received its failure.
 - The reply cannot be produced: the failure is logged and the request stays processed. The caller
   times out. Running the handler again would not help, and would repeat what it already did.
-- An idempotency check suppresses a duplicate: no handler runs and nothing is replied, since the
-  original result was not kept. The caller times out.
+- An idempotency check suppresses a duplicate: no handler runs, and the caller receives a
+  `KafkaReplyException` saying the request was already received. The answer of the first delivery is
+  not kept, so it cannot be sent again. A duplicate is any request whose id the idempotency handler
+  already holds, and that covers a first attempt that is still running. When a first attempt fails, a
+  handler that implements `IReleasableIdempotencyHandler`, as the Redis one does, forgets the id, so
+  the request is processed if it is delivered again.
 
 ### Expired requests :hourglass:
 
@@ -293,7 +297,8 @@ trace even when it is produced outside the processing of the request, as an erro
 
 - Scatter-gather, where one request collects replies from several responders.
 - Transactions spanning request and reply.
-- A reply to a duplicate that an idempotency check suppressed.
+- The original answer for a duplicate that an idempotency check suppressed. The duplicate gets an
+  error reply instead.
 - The retry topic on a request-reply worker.
 
 | [Go Back](/docs/Usage.md) |

@@ -1,4 +1,6 @@
-﻿using Confluent.Kafka.Core.Hosting.Retry.Internal;
+﻿using Confluent.Kafka.Core.Consumer;
+using Confluent.Kafka.Core.Consumer.Internal;
+using Confluent.Kafka.Core.Hosting.Retry.Internal;
 using Confluent.Kafka.Core.Idempotency.Internal;
 using Confluent.Kafka.Core.Mapping.Internal;
 using Confluent.Kafka.Core.Producer.Internal;
@@ -101,6 +103,16 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                     yield return new ValidationResult(
                         $"{KafkaProducerConstants.DeadLetterProducer} cannot be null when {nameof(workerConfig.EnableDeadLetterTopic)} is enabled.",
                         [KafkaProducerConstants.DeadLetterProducer, nameof(workerConfig.EnableDeadLetterTopic)]);
+                }
+
+                // The worker polls for this long. At zero it reads nothing.
+                if (validationContext.Items.TryGetValue(KafkaConsumerConstants.ConsumerConfig, out object consumerConfig) &&
+                    consumerConfig is IKafkaConsumerConfig kafkaConsumerConfig &&
+                    kafkaConsumerConfig.DefaultTimeout <= TimeSpan.Zero)
+                {
+                    yield return new ValidationResult(
+                        $"{nameof(kafkaConsumerConfig.DefaultTimeout)} of the consumer must be greater than zero.",
+                        [nameof(kafkaConsumerConfig.DefaultTimeout)]);
                 }
             }
 

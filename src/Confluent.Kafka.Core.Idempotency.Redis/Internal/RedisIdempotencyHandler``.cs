@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Confluent.Kafka.Core.Idempotency.Redis.Internal
 {
-    internal sealed class RedisIdempotencyHandler<TKey, TValue> : IIdempotencyHandler<TKey, TValue>
+    internal sealed class RedisIdempotencyHandler<TKey, TValue> : IReleasableIdempotencyHandler<TKey, TValue>
     {
         private static readonly Type DefaultIdempotencyHandlerType = typeof(RedisIdempotencyHandler<TKey, TValue>);
         private static readonly string MessageValueTypeName = typeof(TValue).ExtractTypeName();
@@ -91,6 +91,26 @@ namespace Confluent.Kafka.Core.Idempotency.Redis.Internal
             }
         }
 
+        public async Task ReleaseAsync(TValue messageValue, CancellationToken cancellationToken = default)
+        {
+            CheckDisposed();
+
+            var messageId = _options.MessageIdHandler.Invoke(messageValue);
+
+            if (string.IsNullOrWhiteSpace(messageId))
+            {
+                return;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var database = _multiplexer.GetDatabase();
+
+            await database.SortedSetRemoveAsync(Key, messageId)
+                .WithCancellation(cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         private void TryRemoveExpiredItems()
         {
             var database = _multiplexer.GetDatabase();
@@ -129,7 +149,14 @@ namespace Confluent.Kafka.Core.Idempotency.Redis.Internal
                     {
                         cancellationToken.ThrowIfCancellationRequested();
 
-                        TryRemoveExpiredItems();
+                        try
+                        {
+                            TryRemoveExpiredItems();
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogSortedSetMembersExpirationFailure(ex, Key);
+                        }
 
                         Task.Delay(_options.ExpirationDelay).Wait(cancellationToken);
                     }

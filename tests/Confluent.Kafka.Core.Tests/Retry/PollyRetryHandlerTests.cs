@@ -422,5 +422,50 @@ namespace Confluent.Kafka.Core.Tests.Retry
 
             _mockLogger.VerifyLog(LogLevel.Error, Times.AtLeast(retryCount));
         }
+
+        [Fact]
+        public void Constructor_ShouldLogOneWarning_OnUnresolvedExceptionTypeFilters()
+        {
+            // Arrange
+            _mockLogger
+                .Setup(logger => logger.IsEnabled(LogLevel.Warning))
+                .Returns(true);
+
+            var retryOptions = new PollyRetryHandlerOptions
+            {
+                ExceptionTypeFilters =
+                [
+                    "System.InvalidOperationException",
+                    "Unknown.Namespace.FirstUnknownException",
+                    "Unknown.Namespace.SecondUnknownException"
+                ]
+            };
+
+            // Act
+            _ = new PollyRetryHandler<Null, string>(_mockLoggerFactory.Object, retryOptions);
+
+            // Assert
+            _mockLogger.VerifyLog(LogLevel.Warning, Times.Once());
+        }
+
+        [Fact]
+        public void Constructor_ShouldNotLogAWarning_OnResolvedExceptionTypeFilters()
+        {
+            // Arrange
+            _mockLogger
+                .Setup(logger => logger.IsEnabled(LogLevel.Warning))
+                .Returns(true);
+
+            var retryOptions = new PollyRetryHandlerOptions
+            {
+                ExceptionTypeFilters = ["System.InvalidOperationException"]
+            };
+
+            // Act
+            _ = new PollyRetryHandler<Null, string>(_mockLoggerFactory.Object, retryOptions);
+
+            // Assert
+            _mockLogger.VerifyLog(LogLevel.Warning, Times.Never());
+        }
     }
 }

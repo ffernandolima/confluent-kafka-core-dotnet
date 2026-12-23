@@ -1,5 +1,6 @@
 ﻿using Confluent.Kafka.Core.Hosting;
 using Confluent.Kafka.Core.Hosting.Internal;
+using Confluent.Kafka.Core.Models.Internal;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,6 +17,7 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
     /// </summary>
     internal sealed class KafkaRequestReplyConsumerWorker<TKey, TValue, TReply> : KafkaConsumerWorker<TKey, TValue>
     {
+        private readonly IKafkaConsumerWorkerOptions<TKey, TValue> _options;
         private readonly IKafkaReplier<TReply> _replier;
 
         public KafkaRequestReplyConsumerWorker(
@@ -23,6 +25,7 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             IKafkaReplier<TReply> replier)
             : base(options)
         {
+            _options = options ?? throw new ArgumentNullException(nameof(options));
             _replier = replier ?? throw new ArgumentNullException(nameof(replier));
         }
 
@@ -48,6 +51,31 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             finally
             {
                 await base.HandleFaultedWorkItem(workItem).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// The answer of the first delivery is not kept, so the caller of a duplicate is told that it
+        /// will get none, rather than left to wait out its timeout.
+        /// </summary>
+        protected override async Task HandleDuplicateConsumeResultAsync(ConsumeResult<TKey, TValue> consumeResult, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var requestHeaders = consumeResult.Message!.Headers;
+
+                if (!_replier.CanReply(requestHeaders) || _replier.IsExpired(requestHeaders))
+                {
+                    return;
+                }
+
+                await _replier.ReplyErrorAsync(requestHeaders, new KafkaDuplicateRequestException(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                var messageId = consumeResult.Message!.GetId(_options.Consumer!.Options!.MessageIdHandler);
+
+                Logger.LogReplyProductionFailure(ex, messageId);
             }
         }
 
