@@ -122,6 +122,11 @@ first delivery.
 - A consumer with `EnableRetryOnFailure` no longer reads the next record when an interceptor throws.
   With `EnableInterceptorExceptionPropagation` on, the exception was retried by reading again, so the
   record the interceptor rejected was skipped.
+- A worker keeps its consumer in the group while every processing slot is busy. It used not to poll
+  until a slot was free, so a handler that ran longer than `max.poll.interval.ms` had its consumer
+  removed from the group: the offset of the message could no longer be committed and the message was
+  delivered again. The worker now pauses its partitions and keeps polling, also while it waits for
+  the messages in flight at shutdown.
 
 ## 2.1.0
 

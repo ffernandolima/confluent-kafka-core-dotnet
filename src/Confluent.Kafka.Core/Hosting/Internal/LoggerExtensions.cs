@@ -33,6 +33,16 @@ namespace Confluent.Kafka.Core.Hosting.Internal
 
         [LoggerMessage(
             Level = LogLevel.Debug,
+            Message = "Fetching has been paused while the messages already taken are processed. The consumer is still polled.")]
+        public static partial void LogFetchingPaused(this ILogger logger);
+
+        [LoggerMessage(
+            Level = LogLevel.Debug,
+            Message = "Fetching has been resumed.")]
+        public static partial void LogFetchingResumed(this ILogger logger);
+
+        [LoggerMessage(
+            Level = LogLevel.Debug,
             Message = "Delaying until {Delay:yyyy-MM-dd'T'HH:mm:ss'Z'zzz}.")]
         public static partial void LogDelayingUntil(this ILogger logger, DateTime delay);
 

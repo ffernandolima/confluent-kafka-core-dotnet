@@ -21,7 +21,11 @@ namespace Confluent.Kafka.Core.Hosting.Internal
 {
     internal class KafkaConsumerWorker<TKey, TValue> : IKafkaConsumerWorker<TKey, TValue>
     {
+        private static readonly TimeSpan NonBlockingPollTimeout = TimeSpan.Zero;
+
         private readonly IKafkaConsumerWorkerOptions<TKey, TValue> _options;
+
+        private bool _fetchingPaused;
 
         protected internal ILogger Logger { get; }
         protected internal string ServiceName { get; }
@@ -137,6 +141,11 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                     {
                         await HandleCompletedWorkItemsAsync().ConfigureAwait(false);
 
+                        if (!WorkItems.IsEmpty)
+                        {
+                            PollWithoutFetching(stoppingToken);
+                        }
+
                         HandleConsumptionExceptions();
                     }
                     catch (Exception ex)
@@ -157,8 +166,12 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             {
                 Logger.LogNoAvailableSlots();
 
+                PollWithoutFetching(cancellationToken);
+
                 return ExecutionResult.NoAvailableSlots;
             }
+
+            ResumeFetching();
 
             IEnumerable<ConsumeResult<TKey, TValue>> consumeResults;
 
@@ -194,6 +207,71 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             }
 
             return ExecutionResult.Dispatched;
+        }
+
+        /// <summary>
+        /// A consumer that is not polled for max.poll.interval.ms is removed from its group, and the
+        /// offsets of the messages still being processed can no longer be committed. While no message
+        /// can be taken, the partitions are paused and the consumer is polled all the same.
+        /// </summary>
+        protected virtual void PollWithoutFetching(CancellationToken cancellationToken)
+        {
+            try
+            {
+                // Paused on every call: a partition assigned by a rebalance during an earlier poll is not paused yet.
+                var assignment = _options.Consumer!.Assignment;
+
+                if (assignment is not null && assignment.Count > 0)
+                {
+                    _options.Consumer!.Pause(assignment);
+
+                    if (!_fetchingPaused)
+                    {
+                        Logger.LogFetchingPaused();
+                    }
+
+                    _fetchingPaused = true;
+                }
+
+                var consumeResult = _options.Consumer!.Consume(NonBlockingPollTimeout);
+
+                // Only a partition assigned during this poll can deliver. Its message waits for a slot like any other.
+                if (consumeResult?.Message is not null)
+                {
+                    DispatchWorkItem(consumeResult, cancellationToken);
+                }
+            }
+            catch (Exception ex)
+            {
+                Exceptions.Add(ex);
+            }
+        }
+
+        protected virtual void ResumeFetching()
+        {
+            if (!_fetchingPaused)
+            {
+                return;
+            }
+
+            try
+            {
+                var assignment = _options.Consumer!.Assignment;
+
+                if (assignment is not null && assignment.Count > 0)
+                {
+                    _options.Consumer!.Resume(assignment);
+                }
+
+                _fetchingPaused = false;
+
+                Logger.LogFetchingResumed();
+            }
+            catch (Exception ex)
+            {
+                // Left as paused, so the next iteration tries again.
+                Exceptions.Add(ex);
+            }
         }
 
         protected virtual async Task HandleCompletedWorkItemsAsync()
