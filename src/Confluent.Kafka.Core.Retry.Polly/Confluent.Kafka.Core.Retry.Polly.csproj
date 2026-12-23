@@ -18,6 +18,7 @@
         <Compile Include="..\Shared\Extensions\LoggerFactoryExtensions.cs"     Link="Internal\LoggerFactoryExtensions.cs" />
         <Compile Include="..\Shared\Extensions\TypeExtensions.cs"              Link="Internal\TypeExtensions.cs" />
         <Compile Include="..\Shared\Extensions\ValidatableObjectExtensions.cs" Link="Internal\ValidatableObjectExtensions.cs" />
+        <Compile Include="..\Shared\Extensions\ValidationResultExtensions.cs"  Link="Internal\ValidationResultExtensions.cs" />
     </ItemGroup>
 
     <ItemGroup>

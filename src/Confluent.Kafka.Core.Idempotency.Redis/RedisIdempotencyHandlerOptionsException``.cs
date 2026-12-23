@@ -12,7 +12,7 @@ namespace Confluent.Kafka.Core.Idempotency.Redis
         public IEnumerable<ValidationResult> Results { get; }
 
         public RedisIdempotencyHandlerOptionsException(IEnumerable<ValidationResult> results)
-            : base(ExceptionMessage)
+            : base(results.ToExceptionMessage(ExceptionMessage))
         {
             Results = results ?? [];
         }

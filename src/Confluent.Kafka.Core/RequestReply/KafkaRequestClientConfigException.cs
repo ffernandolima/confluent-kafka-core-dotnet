@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using Confluent.Kafka.Core.Internal;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
 namespace Confluent.Kafka.Core.RequestReply
@@ -10,7 +11,7 @@ namespace Confluent.Kafka.Core.RequestReply
         public IEnumerable<ValidationResult> Results { get; }
 
         public KafkaRequestClientConfigException(IEnumerable<ValidationResult> results)
-            : base(ExceptionMessage)
+            : base(results.ToExceptionMessage(ExceptionMessage))
         {
             Results = results ?? [];
         }
