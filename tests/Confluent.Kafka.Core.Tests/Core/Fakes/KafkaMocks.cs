@@ -7,10 +7,6 @@ using System.Threading;
 
 namespace Confluent.Kafka.Core.Tests.Core.Fakes
 {
-    /// <summary>
-    /// Consumers and producers for tests that must not need a broker. Each mock carries a real
-    /// configuration, because builders and workers validate and read it.
-    /// </summary>
     internal static class KafkaMocks
     {
         public static Mock<IKafkaConsumer<TKey, TValue>> CreateConsumer<TKey, TValue>(Action<KafkaConsumerConfig> configureConsumer = null)

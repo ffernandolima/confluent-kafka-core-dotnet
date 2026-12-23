@@ -12,10 +12,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 {
     using static KafkaRequestReplyFakes;
 
-    /// <summary>
-    /// Each request-reply product is registered the way the consumer, producer and worker are: its
-    /// builder and the product itself, under the key it was given.
-    /// </summary>
     public sealed class KafkaRequestReplyDependencyInjectionTests
     {
         private const string Key = "the-key";
@@ -72,10 +68,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Same(replier, builder.Build());
         }
 
-        /// <summary>
-        /// The callback form of WithReplier picks up a replier registered in the container, the way the
-        /// worker builder's WithConsumer picks up a registered consumer.
-        /// </summary>
         [Fact]
         public void AddKafkaRequestReplyConsumerWorker_WithAReplierFromTheContainer_UsesTheRegisteredReplier()
         {
@@ -101,9 +93,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.IsType<KafkaRequestReplyConsumerWorker<string, string, string>>(worker);
         }
 
-        /// <summary>
-        /// The worker has to reach the host as a hosted service whether or not it was given a key.
-        /// </summary>
         [Theory]
         [InlineData(null)]
         [InlineData(Key)]

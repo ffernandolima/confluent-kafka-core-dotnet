@@ -66,11 +66,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Contains(nameof(KafkaRequestClientConfig.HeaderNames), memberNames);
         }
 
-        /// <summary>
-        /// Replies are routed by an assigned partition and never committed. A consumer that commits,
-        /// stores offsets, subscribes or is assigned on its own is refused, and because the check runs
-        /// on the consumer as it was handed over, there is nothing left to override afterwards.
-        /// </summary>
         [Fact]
         public void Build_RejectsAReplyConsumerThatCommitsSubscribesOrIsAssigned()
         {
@@ -112,10 +107,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Throws<InvalidOperationException>(builder.Build);
         }
 
-        /// <summary>
-        /// The callback form builds the producer and the reply consumer in place, as the worker builder's
-        /// callbacks do. Nothing connects, so no broker is needed.
-        /// </summary>
         [Fact]
         public void Build_WithAProducerAndAReplyConsumerConfiguredInPlace_BuildsTheClient()
         {
@@ -142,9 +133,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.NotNull(client);
         }
 
-        /// <summary>
-        /// A reply consumer configured in place is held to the same rules as one that is handed over.
-        /// </summary>
         [Fact]
         public void Build_WithAReplyConsumerConfiguredInPlaceThatCommits_IsRejected()
         {
@@ -215,7 +203,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal(TimeSpan.FromSeconds(10), clientConfig.ReadyTimeout);
             Assert.False(clientConfig.EnableLogging);
 
-            // A name given in the section replaces its default, and the others keep theirs.
             Assert.Equal("x-custom-correlation-id", clientConfig.HeaderNames.CorrelationId);
             Assert.Equal("X-Reply-Topic", clientConfig.HeaderNames.ReplyTopic);
         }

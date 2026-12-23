@@ -16,18 +16,12 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
     internal sealed class KafkaRequestClient<TKey, TValue, TReply> : IKafkaRequestClient<TKey, TValue, TReply>
     {
-        // How long one attempt to read the end of the reply partition may take.
         private static readonly TimeSpan WatermarkQueryTimeout = TimeSpan.FromSeconds(5);
-
-        // The pause after a failed attempt to pin the start position. It doubles up to the maximum.
         private static readonly TimeSpan InitialPinBackoff = TimeSpan.FromMilliseconds(200);
         private static readonly TimeSpan MaxPinBackoff = TimeSpan.FromSeconds(5);
-
-        // The pause after an unexpected error while reading replies, so a persistent one cannot spin.
         private static readonly TimeSpan ConsumeErrorBackoff = TimeSpan.FromSeconds(1);
 
-        // How long Dispose waits for the reply loop. It has to outlast WatermarkQueryTimeout,
-        // the longest call in the loop that cannot be interrupted.
+        // Has to outlast WatermarkQueryTimeout, the longest call in the reply loop that cannot be interrupted.
         private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(10);
 
         private readonly ILogger _logger;
@@ -69,7 +63,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             _replyConsumer = options.ReplyConsumer;
             _options = options;
 
-            // The loop blocks on the consumer for as long as the client lives, so it gets a thread of its own.
             _replyLoop = Task.Factory.StartNew(
                 () => ConsumeReplies(_stoppingTokenSource.Token),
                 CancellationToken.None,
@@ -104,7 +97,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
                 throw new ArgumentNullException(nameof(message));
             }
 
-            // Checked before anything is sent: a request must not go out for a wait that cannot happen.
             if (timeout <= TimeSpan.Zero || timeout.TotalMilliseconds > int.MaxValue)
             {
                 throw new ArgumentOutOfRangeException(nameof(timeout), timeout, $"{nameof(timeout)} must be finite and greater than zero.");
@@ -124,8 +116,7 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
             try
             {
-                // One clock for the whole call. It starts before the send, so a broker that is slow
-                // to acknowledge cannot stretch the wait beyond what the caller asked for.
+                // Started before the send, so a slow acknowledgement cannot stretch the wait.
                 using var timeoutTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
                 timeoutTokenSource.CancelAfter(timeout);
@@ -138,7 +129,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
                 var produceTask = _producer.ProduceAsync(topic, request, timeoutTokenSource.Token);
 
-                // The reply, the timeout or a disposal can all come before the acknowledgement.
                 var completedTask = await Task.WhenAny(produceTask, pendingRequest.Task).ConfigureAwait(false);
 
                 if (completedTask == produceTask)
@@ -210,10 +200,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             return _config.RequestTopic;
         }
 
-        /// <summary>
-        /// The request travels on a copy, so the caller's message is never modified and can be sent again,
-        /// even concurrently.
-        /// </summary>
         private Message<TKey, TValue> CreateRequest(Message<TKey, TValue> message, string correlationId, TimeSpan timeout)
         {
             var headerNames = _config.HeaderNames;
@@ -300,7 +286,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             }
             finally
             {
-                // Whoever is still waiting for readiness learns the client is gone.
                 if (_ready.TrySetException(new ObjectDisposedException(_options.ClientType!.ExtractTypeName())))
                 {
                     _ = _ready.Task.Exception;
@@ -394,10 +379,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
             pendingRequest.TrySetResult(consumeResult.Message.Value);
         }
 
-        /// <summary>
-        /// A reply that could not be deserialized still names its request in the raw record. Failing that
-        /// request now beats letting its caller wait out the timeout for an answer that did arrive.
-        /// </summary>
         private void FailPendingRequest(ConsumeException consumeException)
         {
             var headers = consumeException.ConsumerRecord?.Message?.Headers;
@@ -412,7 +393,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
             if (!_pendingRequests.TryRemove(correlationId, out var pendingRequest))
             {
-                // Somebody else's reply, possibly of another type altogether.
                 _logger.LogUnknownCorrelationId(correlationId);
                 return;
             }

@@ -18,11 +18,6 @@ using Xunit;
 
 namespace Confluent.Kafka.Core.Tests.Core
 {
-    /// <summary>
-    /// Every disposable the library hands out follows one rule set: a second Dispose does nothing and
-    /// members throw <see cref="ObjectDisposedException"/> afterwards. The consumer adds Close, which
-    /// has to behave as the official consumer's does. None of this needs a broker.
-    /// </summary>
     public sealed class DisposalTests
     {
         // Nothing listens here, so the clients are created and disposed without ever connecting.
@@ -39,9 +34,6 @@ namespace Confluent.Kafka.Core.Tests.Core
             Assert.Throws<ObjectDisposedException>(() => consumer.Subscription);
         }
 
-        /// <summary>
-        /// The official idiom: Close inside a using block, which then calls Dispose.
-        /// </summary>
         [Fact]
         public void Consumer_ClosedAndThenDisposed_DoesNotThrow()
         {
@@ -63,10 +55,6 @@ namespace Confluent.Kafka.Core.Tests.Core
             Assert.Throws<ObjectDisposedException>(consumer.Close);
         }
 
-        /// <summary>
-        /// Closing can fail, for instance when a rebalance handler throws. Dispose still has to release
-        /// the handle, and must not raise.
-        /// </summary>
         [Fact]
         public void Consumer_DisposedWhenTheCloseFails_ReleasesTheHandleWithoutThrowing()
         {
@@ -105,10 +93,6 @@ namespace Confluent.Kafka.Core.Tests.Core
             mockLogger.VerifyLog(LogLevel.Error, Times.AtLeastOnce());
         }
 
-        /// <summary>
-        /// An explicit Close reports its failure, as the official one does, and leaves the consumer
-        /// in a state where Dispose can still clean up.
-        /// </summary>
         [Fact]
         public void Consumer_WhenAnExplicitCloseFails_ThrowsAndCanStillBeDisposed()
         {

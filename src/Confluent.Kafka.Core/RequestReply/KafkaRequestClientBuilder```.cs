@@ -175,8 +175,6 @@ namespace Confluent.Kafka.Core.RequestReply
                 throw new InvalidOperationException("Reply consumer cannot be null.");
             }
 
-            // Replies are routed by an assigned partition and never committed. The consumer has to be
-            // handed over in that state, so the rules are checked on the finished consumer.
             _replyConsumer.Options!.ConsumerConfig.ValidateAndThrow<KafkaConsumerConfigException>(
                 new ValidationContext(_replyConsumer.Options!.ConsumerConfig, new Dictionary<object, object>
                 {

@@ -11,10 +11,6 @@ using System.Threading;
 
 namespace Confluent.Kafka.Core.Tests.RequestReply
 {
-    /// <summary>
-    /// Stand-ins for the Kafka side of a request-reply exchange, so the client, the replier and the
-    /// worker can be exercised without a broker.
-    /// </summary>
     internal static class KafkaRequestReplyFakes
     {
         public const string RequestTopic = "requests";
@@ -26,9 +22,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 
         public static string ToUnixMilliseconds(DateTimeOffset moment) => moment.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
 
-        /// <summary>
-        /// The headers a request client puts on a request, with the library's default names.
-        /// </summary>
         public static Headers CreateRequestHeaders(
             string correlationId = "0123456789abcdef0123456789abcdef",
             string replyTopic = ReplyTopic,
@@ -60,10 +53,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             return headers;
         }
 
-        /// <summary>
-        /// A reply consumer driven by the test: it pins its position on demand and hands out the
-        /// replies, or the failures, the test queues.
-        /// </summary>
         public sealed class ReplyConsumer
         {
             private readonly BlockingCollection<Func<ConsumeResult<byte[], string>>> _replies = [];
@@ -95,10 +84,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
                 => _replies.Add(() => throw exception);
         }
 
-        /// <summary>
-        /// A request consumer for worker tests. It hands a request over the moment the worker polls
-        /// for one, and otherwise blocks briefly, as a real poll does.
-        /// </summary>
         public sealed class RequestConsumer
         {
             private readonly BlockingCollection<ConsumeResult<string, string>> _requests = [];
@@ -136,9 +121,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 
             public bool IsCommitted(long offset) => _committedOffsets.ContainsKey(offset);
 
-            /// <summary>
-            /// Queues a request and returns its offset.
-            /// </summary>
             public long Send(string value, Headers headers)
             {
                 var offset = Interlocked.Increment(ref _offset);

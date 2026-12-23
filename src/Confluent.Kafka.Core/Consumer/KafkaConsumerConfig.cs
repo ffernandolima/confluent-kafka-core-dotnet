@@ -104,8 +104,6 @@ namespace Confluent.Kafka.Core.Consumer
                             [nameof(consumerConfig.EnableAutoOffsetStore)]);
                     }
 
-                    // A reply consumer is assigned its partition by the request client, at an offset
-                    // the client picks. A subscription or an assignment of its own would compete with that.
                     if (kafkaSender.Type == KafkaSenderType.RequestReply)
                     {
                         if (consumerConfig.HasTopicSubscriptions())

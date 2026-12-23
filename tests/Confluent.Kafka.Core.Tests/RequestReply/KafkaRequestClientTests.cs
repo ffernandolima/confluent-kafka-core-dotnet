@@ -16,11 +16,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 {
     using static KafkaRequestReplyFakes;
 
-    /// <summary>
-    /// The request client against a scripted producer and reply consumer. No broker is involved, so
-    /// the cases a broker cannot stage on demand (a slow acknowledgement, a consumer that cannot pin,
-    /// a reply that cannot be read) are covered here.
-    /// </summary>
     public sealed class KafkaRequestClientTests
     {
         private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
@@ -29,7 +24,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
         private readonly Mock<IKafkaProducer<string, string>> _mockProducer = KafkaMocks.CreateProducer<string, string>();
         private readonly ConcurrentQueue<(string Topic, Message<string, string> Request)> _requests = new();
 
-        // What the producer does with a request. By default it acknowledges at once.
         private Func<string, Message<string, string>, CancellationToken, Task<DeliveryResult<string, string>>> _produce =
             (_, _, _) => Task.FromResult(new DeliveryResult<string, string>());
 
@@ -92,10 +86,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal(0, client.PendingRequestCount);
         }
 
-        /// <summary>
-        /// Clients sharing a reply partition read each other's replies. A reply for somebody else must
-        /// be dropped without disturbing the request that is waiting.
-        /// </summary>
         [Fact]
         public async Task SendAndReceiveAsync_IgnoresRepliesItDidNotAskFor()
         {
@@ -118,9 +108,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal("MINE", reply);
         }
 
-        /// <summary>
-        /// One caller giving up while the client is still starting must not affect anybody else.
-        /// </summary>
         [Fact]
         public async Task WaitForReadyAsync_WhenACallerCancelsDuringStartUp_LeavesTheClientUsable()
         {
@@ -149,10 +136,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal("PONG", reply);
         }
 
-        /// <summary>
-        /// A broker that is not reachable yet is reported with its own error, and the client recovers
-        /// by itself once it is.
-        /// </summary>
         [Fact]
         public async Task WaitForReadyAsync_WhenTheConsumerCannotPinItsPosition_ReportsTheErrorAndRecoversLater()
         {
@@ -195,9 +178,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal("PONG", reply);
         }
 
-        /// <summary>
-        /// The timeout covers the send. A broker that is slow to acknowledge must not stretch the call.
-        /// </summary>
         [Fact]
         public async Task SendAndReceiveAsync_WhenTheBrokerIsSlowToAcknowledge_TimesOutOnTime()
         {
@@ -255,9 +235,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal(0, client.PendingRequestCount);
         }
 
-        /// <summary>
-        /// A wait that cannot happen is refused before the request goes out.
-        /// </summary>
         [Theory]
         [InlineData(0)]
         [InlineData(-1)]
@@ -274,10 +251,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Empty(_requests);
         }
 
-        /// <summary>
-        /// A reply that arrived but cannot be read still names its request, so its caller is told now
-        /// and not when the timeout runs out.
-        /// </summary>
         [Fact]
         public async Task SendAndReceiveAsync_WhenTheReplyCannotBeDeserialized_FailsItsCallerAtOnce()
         {
@@ -315,10 +288,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal(0, client.PendingRequestCount);
         }
 
-        /// <summary>
-        /// An unexpected error while reading replies is followed by a pause, so a persistent one cannot
-        /// spin, and the client carries on afterwards.
-        /// </summary>
         [Fact]
         public async Task SendAndReceiveAsync_AfterAnUnexpectedConsumeError_PausesAndCarriesOn()
         {
@@ -442,10 +411,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             await Assert.ThrowsAsync<ObjectDisposedException>(() => client.WaitForReadyAsync());
         }
 
-        /// <summary>
-        /// Disposing while the consumer is still trying to pin its position must not wait for a pin
-        /// that may never come.
-        /// </summary>
         [Fact]
         public void Dispose_WhileTheConsumerIsStillPinning_ReturnsPromptly()
         {
@@ -469,9 +434,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 
         #region Helpers
 
-        /// <summary>
-        /// Makes the scripted exchange answer each request as soon as it is produced.
-        /// </summary>
         private void AnswerEveryRequestWith(string reply)
         {
             _produce = (_, request, _) =>

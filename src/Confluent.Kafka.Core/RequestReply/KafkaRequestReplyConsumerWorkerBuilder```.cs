@@ -218,9 +218,6 @@ namespace Confluent.Kafka.Core.RequestReply
             return workerConfig;
         }
 
-        /// <summary>
-        /// The rules a request-reply worker adds to those of a plain one.
-        /// </summary>
         private void ValidateAndThrow()
         {
             var validationResults = new List<ValidationResult>();

@@ -18,10 +18,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 {
     using static KafkaRequestReplyFakes;
 
-    /// <summary>
-    /// The real request-reply worker and replier against a scripted request consumer and a recording
-    /// reply producer. No broker is involved.
-    /// </summary>
     public sealed class KafkaRequestReplyConsumerWorkerTests
     {
         private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
@@ -35,7 +31,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
         private readonly Mock<ILogger> _mockLogger;
         private readonly Mock<ILoggerFactory> _mockLoggerFactory;
 
-        // What the reply producer does with a reply. By default it acknowledges at once.
         private Func<Task<DeliveryResult<byte[], string>>> _produceReply = () => Task.FromResult(new DeliveryResult<byte[], string>());
 
         public KafkaRequestReplyConsumerWorkerTests()
@@ -79,9 +74,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 
         #endregion Stubs
 
-        /// <summary>
-        /// A plain worker pauses between polls. A caller is waiting on this one, so the defaults differ.
-        /// </summary>
         [Fact]
         public void Builder_SeedsDefaultsSuitedToACallerThatIsWaiting()
         {
@@ -105,10 +97,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.True(builder.WorkerConfig.CommitFaultedMessages);
         }
 
-        /// <summary>
-        /// A request sent to the retry topic would run again later, for a caller that was already told
-        /// it failed.
-        /// </summary>
         [Fact]
         public void Build_RejectsTheRetryTopic()
         {
@@ -120,10 +108,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Contains(exception.Results, result => result.MemberNames.Contains(nameof(IKafkaConsumerWorkerConfig.EnableRetryTopic)));
         }
 
-        /// <summary>
-        /// The worker polls for the consumer's default timeout. At zero it would read nothing, and with
-        /// no pause between polls it would spin.
-        /// </summary>
         [Fact]
         public void Build_RejectsAConsumerThatWouldNotPoll()
         {
@@ -213,10 +197,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Empty(_replies);
         }
 
-        /// <summary>
-        /// The caller is told first. Routing the failed request and running the error handler must not
-        /// keep it waiting.
-        /// </summary>
         [Fact]
         public async Task ExecuteAsync_WhenTheHandlerFails_RepliesWithTheErrorBeforeTheFailureIsHandled()
         {
@@ -254,14 +234,9 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal("InvalidOperationException: Faulty reply handler.", ToText(reply.Headers.GetLastBytes("X-Reply-Error")));
             Assert.Equal(new[] { "reply", "error-handler" }, _events.ToArray());
 
-            // The caller has been told, so the request is not left for a redelivery.
             Assert.True(_requestConsumer.IsCommitted(offset));
         }
 
-        /// <summary>
-        /// The request itself was processed. Failing it because of the reply would send a handled
-        /// request down the failure path and run its handler again on a retry.
-        /// </summary>
         [Fact]
         public async Task ExecuteAsync_WhenTheReplyCannotBeProduced_KeepsTheRequestAsProcessed()
         {
@@ -293,10 +268,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             _mockLogger.VerifyLog(LogLevel.Error, Times.Once());
         }
 
-        /// <summary>
-        /// A request whose sender stopped waiting long ago, as in the backlog after an outage, is not
-        /// worth running.
-        /// </summary>
         [Fact]
         public async Task ExecuteAsync_SkipsARequestThatHasExpired()
         {
@@ -330,10 +301,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             _mockLogger.VerifyLog(LogLevel.Warning, Times.Once());
         }
 
-        /// <summary>
-        /// With the plain worker's pauses a burst is answered at one request a second. The request-reply
-        /// defaults must clear it well inside the five seconds a caller waits by default.
-        /// </summary>
         [Fact]
         public async Task ExecuteAsync_AnswersABurstWellInsideTheDefaultReplyTimeout()
         {
@@ -364,10 +331,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.True(elapsed < TimeSpan.FromSeconds(3), $"The burst took {elapsed}.");
         }
 
-        /// <summary>
-        /// The worker runs without pauses between polls, so its loop never yields on its own. Whoever
-        /// starts it, a hosted service for instance, must get control back at once all the same.
-        /// </summary>
         [Fact]
         public async Task ExecuteAsync_ReturnsControlToItsCallerAtOnce()
         {
@@ -378,7 +341,7 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 
             await worker.StartAsync(stoppingTokenSource.Token);
 
-            // Act - the outer task completes when ExecuteAsync has returned, not when the worker stops.
+            // Act
             var call = Task.Factory.StartNew(() => worker.ExecuteAsync(stoppingTokenSource.Token), TaskCreationOptions.LongRunning);
 
             var returned = await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(3))) == call;
@@ -429,9 +392,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
                 .WithReplyHandler(replyHandler)
                 .WithReplier(CreateReplier());
 
-        /// <summary>
-        /// Runs the worker for as long as <paramref name="scenario"/> takes, then stops it.
-        /// </summary>
         private static async Task<TResult> RunAsync<TResult>(IKafkaConsumerWorker<string, string> worker, Func<Task<TResult>> scenario)
         {
             using var stoppingTokenSource = new CancellationTokenSource();

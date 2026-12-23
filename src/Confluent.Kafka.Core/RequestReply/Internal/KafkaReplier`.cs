@@ -15,12 +15,10 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
     internal sealed class KafkaReplier<TReply> : IKafkaReplier<TReply>
     {
-        // The error travels in a header, which counts towards the broker's message size limit.
-        // An exception message can be arbitrarily long, so the default text is cut well below that limit.
+        // The error travels in a header, so the default text is kept far below the broker's message size limit.
         private const int MaxReplyErrorLength = 1024;
 
-        // The headers a trace context travels in. Copying them from the request makes the reply a child
-        // of the request's processing, whether or not an activity is current when the reply is produced.
+        // Copied from the request, so the reply joins its trace even when no activity is current.
         private static readonly IReadOnlyCollection<string> PropagationFields = DistributedContextPropagator.CreateDefaultPropagator().Fields;
 
         private readonly Encoding _encoding;
@@ -71,7 +69,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
                 return false;
             }
 
-            // A header that is missing or does not hold a point in time is no ground to drop a request.
             if (!TryGetHeader(requestHeaders, _config.HeaderNames.ReplyExpiresAt, out var rawExpiresAt) ||
                 !long.TryParse(rawExpiresAt, NumberStyles.Integer, CultureInfo.InvariantCulture, out var expiresAt) ||
                 expiresAt < 0)

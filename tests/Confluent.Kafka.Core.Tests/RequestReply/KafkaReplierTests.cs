@@ -14,9 +14,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
 {
     using static KafkaRequestReplyFakes;
 
-    /// <summary>
-    /// The replier against a recording producer. No broker is involved.
-    /// </summary>
     public sealed class KafkaReplierTests
     {
         private readonly Mock<IKafkaProducer<byte[], string>> _mockProducer = KafkaMocks.CreateProducer<byte[], string>();
@@ -61,10 +58,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.False(reply.Headers.TryGetLastBytes("X-Reply-Error", out _));
         }
 
-        /// <summary>
-        /// The correlation id belongs to the requester and may be any bytes at all. Decoding it to text
-        /// and back would corrupt one that is not valid text.
-        /// </summary>
         [Fact]
         public async Task ReplyAsync_EchoesTheCorrelationIdByteForByte()
         {
@@ -88,9 +81,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal(correlationId, reply.Headers.GetLastBytes("X-Correlation-Id"));
         }
 
-        /// <summary>
-        /// Without a usable partition the reply still goes out, and the partitioner picks where.
-        /// </summary>
         [Theory]
         [InlineData(null)]
         [InlineData("not-a-number")]
@@ -136,10 +126,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Empty(_replies);
         }
 
-        /// <summary>
-        /// The reply topic is chosen by whoever sent the request. A filter lets the responder refuse to
-        /// produce anywhere it was not meant to.
-        /// </summary>
         [Fact]
         public async Task ReplyTopicFilter_RejectsTopicsItDoesNotAccept()
         {
@@ -174,10 +160,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal("InvalidOperationException: boom", ToText(reply.Headers.GetLastBytes("X-Reply-Error")));
         }
 
-        /// <summary>
-        /// The error travels in a header. An exception message has no upper bound, so the default text
-        /// is cut.
-        /// </summary>
         [Fact]
         public async Task ReplyErrorAsync_TruncatesALongDefaultMessage()
         {
@@ -210,10 +192,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.Equal(formatted, ToText(reply.Headers.GetLastBytes("X-Reply-Error")));
         }
 
-        /// <summary>
-        /// The trace context of the request is carried over to the reply, so the reply joins the trace
-        /// of the request even when no activity is current, as is the case for an error reply.
-        /// </summary>
         [Fact]
         public async Task ReplyAsync_CopiesTheTraceContextOfTheRequest()
         {
@@ -246,10 +224,6 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
             Assert.False(replier.IsExpired(CreateRequestHeaders(replyExpiresAt: "-1")));
         }
 
-        /// <summary>
-        /// The tolerance absorbs the clock difference between requester and responder: a request only
-        /// counts as expired once it is past its expiry by more than that.
-        /// </summary>
         [Fact]
         public void IsExpired_ComparesTheExpiryAgainstTheTolerance()
         {

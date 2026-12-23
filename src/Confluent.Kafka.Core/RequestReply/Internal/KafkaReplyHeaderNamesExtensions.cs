@@ -5,9 +5,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 {
     internal static class KafkaReplyHeaderNamesExtensions
     {
-        /// <summary>
-        /// Shared by the client and the replier configurations, which both carry a set of header names.
-        /// </summary>
         public static IEnumerable<ValidationResult> Validate(this KafkaReplyHeaderNames headerNames, string memberName)
         {
             if (headerNames is null)

@@ -291,11 +291,6 @@ namespace Confluent.Kafka.Core.Hosting
 
         #region Internal Methods
 
-        /// <summary>
-        /// Validates what the builder was given and produces the options a worker runs on. Used by
-        /// <see cref="Build()"/> and by builders of specialised workers, which construct their own worker
-        /// type from the same options.
-        /// </summary>
         internal IKafkaConsumerWorkerOptions<TKey, TValue> BuildOptions(Type workerType = null)
         {
             WorkerConfig.ValidateAndThrow<KafkaConsumerWorkerConfigException>(

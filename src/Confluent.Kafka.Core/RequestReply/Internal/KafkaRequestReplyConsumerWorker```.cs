@@ -16,7 +16,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
     /// </summary>
     internal sealed class KafkaRequestReplyConsumerWorker<TKey, TValue, TReply> : KafkaConsumerWorker<TKey, TValue>
     {
-        // A reply nobody can receive must not hold the worker's loop for long.
         private static readonly TimeSpan ErrorReplyTimeout = TimeSpan.FromSeconds(5);
 
         private readonly IKafkaReplier<TReply> _replier;

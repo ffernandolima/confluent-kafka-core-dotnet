@@ -13,10 +13,6 @@ using Xunit;
 
 namespace Confluent.Kafka.Core.Tests.Core.Hosting
 {
-    /// <summary>
-    /// A message whose processing fails must still close its process span, with an error status.
-    /// Runs the real worker against a mocked consumer, so it needs no broker.
-    /// </summary>
     public sealed class KafkaConsumerWorkerFailedSpanTests
     {
         private static readonly TimeSpan SpanTimeout = TimeSpan.FromSeconds(10);

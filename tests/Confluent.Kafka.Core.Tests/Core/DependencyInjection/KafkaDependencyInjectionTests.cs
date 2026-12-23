@@ -16,10 +16,6 @@ namespace Confluent.Kafka.Core.Tests.Core.DependencyInjection
     {
         private const string Key = "the-key";
 
-        /// <summary>
-        /// The generic host starts what <c>GetServices&lt;IHostedService&gt;()</c> returns, and that
-        /// call does not see keyed registrations. A worker registered with a key still has to start.
-        /// </summary>
         [Theory]
         [InlineData(null)]
         [InlineData(Key)]
@@ -70,9 +66,6 @@ namespace Confluent.Kafka.Core.Tests.Core.DependencyInjection
             Assert.IsType<KafkaRetryConsumerService>(hostedService);
         }
 
-        /// <summary>
-        /// Registering the same keyed worker twice must not make the host run it twice.
-        /// </summary>
         [Fact]
         public void AddKafkaConsumerWorker_CalledTwiceWithTheSameKey_RegistersOneHostedService()
         {
@@ -97,10 +90,6 @@ namespace Confluent.Kafka.Core.Tests.Core.DependencyInjection
             Assert.Single(hostedServices);
         }
 
-        /// <summary>
-        /// Every method of the fluent builder takes a key, and each one has to hand that key, and
-        /// nothing else, to the registration it wraps.
-        /// </summary>
         [Fact]
         public void KafkaBuilder_PassesTheGivenKeyToEveryRegistration()
         {

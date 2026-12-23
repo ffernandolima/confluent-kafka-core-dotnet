@@ -18,11 +18,6 @@ namespace Confluent.Kafka.Core.Threading.Internal
         private TaskActivity()
         { }
 
-        /// <summary>
-        /// Runs <paramref name="function"/> and tracks the activity it reports through its argument.
-        /// The activity is handed over as soon as it starts, so it is still known when the task faults
-        /// and whoever handles the failure can set its status and end it.
-        /// </summary>
         public static TaskActivity Run(Func<Action<Activity>, Task> function)
         {
             if (function is null)

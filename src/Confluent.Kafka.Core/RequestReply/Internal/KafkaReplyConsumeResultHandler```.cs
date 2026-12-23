@@ -40,8 +40,6 @@ namespace Confluent.Kafka.Core.RequestReply.Internal
 
             var requestHeaders = consumeResult.Message?.Headers;
 
-            // The requester gave up on this one, typically because it sat in a backlog. Running it now
-            // would spend the work, and repeat its side effects, for an answer nobody is waiting for.
             if (_replier.IsExpired(requestHeaders))
             {
                 _logger.LogExpiredRequestSkipped(GetMessageId(consumeResult));
