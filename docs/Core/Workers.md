@@ -21,6 +21,7 @@ builder.Services.AddKafka(builder =>
                        .WithAutoOffsetReset(AutoOffsetReset.Earliest)
                        .WithEnableAutoCommit(false)
                        .WithEnableAutoOffsetStore(false)
+                       .WithDefaultTimeout(TimeSpan.FromSeconds(1))
                        .WithTopicSubscriptions(["test-topic"])))
                .WithConsumeResultHandler(ConsumeResultHandler.Create())));
 
@@ -35,6 +36,8 @@ public sealed class ConsumeResultHandler : IConsumeResultHandler<Null, string>
     }
 }
 ```
+
+Set `DefaultTimeout` on a worker's consumer: the worker polls for that long, so the default of zero would read nothing, and a worker built with it is rejected. The same applies to the consumer of a retry worker.
 
 For enabling Dead Letter Topic (DLT) functionality, the following configuration should be added to the setup. This configuration routes faulted messages directly to the DLT for further inspection or handling:
 
@@ -111,7 +114,8 @@ builder.Services.AddKafka(builder =>
                               .WithGroupId("test-retry-worker-group")
                               .WithAutoOffsetReset(AutoOffsetReset.Earliest)
                               .WithEnableAutoCommit(false)
-                              .WithEnableAutoOffsetStore(false))
+                              .WithEnableAutoOffsetStore(false)
+                              .WithDefaultTimeout(TimeSpan.FromSeconds(1)))
                           .WithJsonCoreValueDeserializer()) // Set your desired deserializer.
                       .WithSourceProducer(builder =>
                           builder.WithProducerConfiguration(builder =>
