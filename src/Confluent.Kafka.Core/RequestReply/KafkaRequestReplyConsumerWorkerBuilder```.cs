@@ -232,16 +232,6 @@ namespace Confluent.Kafka.Core.RequestReply
                         [nameof(WorkerConfig.EnableRetryTopic)]));
             }
 
-            // The worker polls for this long. At zero it reads nothing, and with no pause between
-            // polls it would spin.
-            if (_consumer.Options!.ConsumerConfig!.DefaultTimeout <= TimeSpan.Zero)
-            {
-                validationResults.Add(
-                    new ValidationResult(
-                        $"{nameof(IKafkaConsumerConfig.DefaultTimeout)} of the consumer must be greater than zero.",
-                        [nameof(IKafkaConsumerConfig.DefaultTimeout)]));
-            }
-
             if (validationResults.Count > 0)
             {
                 throw new KafkaConsumerWorkerConfigException(validationResults);

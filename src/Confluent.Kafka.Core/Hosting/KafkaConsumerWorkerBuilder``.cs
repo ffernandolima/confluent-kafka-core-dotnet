@@ -1,4 +1,5 @@
 ﻿using Confluent.Kafka.Core.Consumer;
+using Confluent.Kafka.Core.Consumer.Internal;
 using Confluent.Kafka.Core.Conversion.Internal;
 using Confluent.Kafka.Core.Diagnostics;
 using Confluent.Kafka.Core.Diagnostics.Internal;
@@ -12,6 +13,7 @@ using Confluent.Kafka.Core.Producer;
 using Confluent.Kafka.Core.Producer.Internal;
 using Confluent.Kafka.Core.Retry;
 using Confluent.Kafka.Core.Retry.Internal;
+using Confluent.Kafka.Core.Serialization.Internal;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -297,6 +299,7 @@ namespace Confluent.Kafka.Core.Hosting
                 new ValidationContext(WorkerConfig, new Dictionary<object, object>
                 {
                     [MessageOrderGuaranteeConstants.MessageOrderGuaranteeKeyHandler] = _messageOrderGuaranteeKeyHandler,
+                    [KafkaConsumerConstants.ConsumerConfig] = _consumer?.Options?.ConsumerConfig,
                     [KafkaIdempotencyConstants.IdempotencyHandler] = _idempotencyHandler,
                     [KafkaProducerConstants.DeadLetterProducer] = _deadLetterProducer,
                     [KafkaProducerConstants.RetryProducer] = _retryProducer,
@@ -323,6 +326,8 @@ namespace Confluent.Kafka.Core.Hosting
 #else
                 ));
 #endif
+
+            ValidateSerializersAndThrow();
 
             if (_consumeResultHandlers is null || _consumeResultHandlers.All(consumeResultHandler => consumeResultHandler is null))
             {
@@ -376,6 +381,48 @@ namespace Confluent.Kafka.Core.Hosting
         }
 
         #endregion Internal Methods
+
+        #region Private Methods
+
+        private void ValidateSerializersAndThrow()
+        {
+            if (!WorkerConfig.EnableRetryTopic && !WorkerConfig.EnableDeadLetterTopic)
+            {
+                return;
+            }
+
+            var validationResults = new List<ValidationResult>();
+
+            // A retry or dead letter message carries the key and the value of the failed message as
+            // bytes, written by serializers derived from the consumer's deserializers. Without one,
+            // that part of the message would be produced as null.
+            if (_consumer.Options!.KeyDeserializer.ToSerializer<TKey>() is null)
+            {
+                validationResults.Add(
+                    new ValidationResult(
+                        $"A key serializer cannot be derived from the {nameof(IKafkaConsumerOptions<TKey, TValue>.KeyDeserializer)} of the consumer, " +
+                        $"which {nameof(WorkerConfig.EnableRetryTopic)} and {nameof(WorkerConfig.EnableDeadLetterTopic)} require. " +
+                        "Use a deserializer that is also a serializer.",
+                        [nameof(IKafkaConsumerOptions<TKey, TValue>.KeyDeserializer)]));
+            }
+
+            if (_consumer.Options!.ValueDeserializer.ToSerializer<TValue>() is null)
+            {
+                validationResults.Add(
+                    new ValidationResult(
+                        $"A value serializer cannot be derived from the {nameof(IKafkaConsumerOptions<TKey, TValue>.ValueDeserializer)} of the consumer, " +
+                        $"which {nameof(WorkerConfig.EnableRetryTopic)} and {nameof(WorkerConfig.EnableDeadLetterTopic)} require. " +
+                        "Use a deserializer that is also a serializer.",
+                        [nameof(IKafkaConsumerOptions<TKey, TValue>.ValueDeserializer)]));
+            }
+
+            if (validationResults.Count > 0)
+            {
+                throw new KafkaConsumerWorkerConfigException(validationResults);
+            }
+        }
+
+        #endregion Private Methods
 
         #region Public Methods
 
