@@ -713,6 +713,16 @@ namespace Confluent.Kafka.Core.Consumer
 
         #region Internal Methods
 
+        internal IKafkaConsumerBuilder<TKey, TValue> WithDefaultConsumerConfiguration(Action<IKafkaConsumerConfigBuilder> configureConsumer)
+        {
+            if (!_consumerConfigured)
+            {
+                WithConsumerConfiguration(configureConsumer);
+            }
+
+            return this;
+        }
+
         internal static IKafkaConsumer<TKey, TValue> Build(
             IServiceProvider serviceProvider,
             IConfiguration configuration,

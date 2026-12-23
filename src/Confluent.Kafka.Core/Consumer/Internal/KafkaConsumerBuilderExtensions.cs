@@ -18,5 +18,21 @@ namespace Confluent.Kafka.Core.Consumer.Internal
 
             return underlyingConsumer;
         }
+
+        internal static IKafkaConsumerBuilder<TKey, TValue> WithDefaultConsumerConfiguration<TKey, TValue>(
+            this IKafkaConsumerBuilder<TKey, TValue> consumerBuilder,
+            Action<IKafkaConsumerConfigBuilder> configureConsumer)
+        {
+            if (consumerBuilder is not KafkaConsumerBuilder<TKey, TValue> kafkaConsumerBuilder)
+            {
+                var consumerBuilderType = typeof(KafkaConsumerBuilder<TKey, TValue>).ExtractTypeName();
+
+                throw new InvalidCastException($"{nameof(consumerBuilder)} should be of type '{consumerBuilderType}'.");
+            }
+
+            kafkaConsumerBuilder.WithDefaultConsumerConfiguration(configureConsumer);
+
+            return consumerBuilder;
+        }
     }
 }
