@@ -21,6 +21,7 @@ builder.Services.AddKafka(builder =>
                        .WithAutoOffsetReset(AutoOffsetReset.Earliest)
                        .WithEnableAutoCommit(false)
                        .WithEnableAutoOffsetStore(false)
+                       .WithDefaultTimeout(TimeSpan.FromSeconds(1))
                        .WithTopicSubscriptions(["test-topic"])))
                .WithConsumeResultHandler(ConsumeResultHandler.Create())));
 
@@ -35,6 +36,11 @@ public sealed class ConsumeResultHandler : IConsumeResultHandler<Null, string>
     }
 }
 ```
+
+Some settings of the worker's consumer are not optional:
+
+- `EnableAutoCommit` and `EnableAutoOffsetStore` must be `false`, and `CommitAfterConsuming` must stay `false`. The worker commits and stores offsets itself, after a message has been handled, and building it fails with a `KafkaConsumerConfigException` otherwise. `WithConsumer` sets the three values only when `WithConsumerConfiguration` is not called inside it. The samples call it, so they set the values themselves.
+- `DefaultTimeout` must be above zero. The worker polls with `ConsumeBatch`, which waits for the consumer's `DefaultTimeout`, and the default is zero.
 
 For enabling Dead Letter Topic (DLT) functionality, the following configuration should be added to the setup. This configuration routes faulted messages directly to the DLT for further inspection or handling:
 
@@ -55,34 +61,112 @@ builder.Services.AddKafka(builder =>
                         builder.WithBootstrapServers("localhost:9092"))
                                .WithJsonCoreValueSerializer()))); // Set your desired serializer.
 ```
-Note: DLT will only take effect if the retry topic is not enabled. If the retry topic is enabled, the DLT should be configured through the Retry Worker configuration instead.
+Note: When the retry topic is enabled as well, it comes first. A faulted message then reaches this DLT only when its exception is kept away from the retry topic by `RetryTopicExceptionFilter` or `RetryTopicExceptionTypeFilters`. Messages that used up their retry attempts are routed to a DLT by the Retry Worker, which has a DLT configuration of its own, shown further down.
+
+`WithWorkerConfiguration` can be called once per worker, and a second call throws an `InvalidOperationException`. Put every flag of the worker in the same call.
 
 By default, workers are going to be registered as **Singleton**. A worker registered with a `workerKey` gets a `BackgroundService` of its own, so several workers for the same key and value types can run side by side, one per key.
 
 In this configuration, a `BackgroundService` is automatically added and started when the host starts. This worker will run in the background and handle tasks like consuming Kafka messages, ensuring that your application processes data as soon as it's available, without needing manual intervention. For more information on hosted services and background workers, refer to the official [ASP.NET Core Hosted Services documentation](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/host/hosted-services?view=aspnetcore-8.0&tabs=visual-studio).
 
+### Consume Result Handlers :inbox_tray:
+
+A worker needs at least one `IConsumeResultHandler<TKey, TValue>`. Building it without one throws an `InvalidOperationException`. There are three ways to add handlers:
+
+| Method                                    | Behavior                                                                                                                                                                                                                                                   |
+|-------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `WithConsumeResultHandler`                | Adds one handler. It can be called several times.                                                                                                                                                                                                          |
+| `WithConsumeResultHandlers`               | Sets the whole collection. It throws an `InvalidOperationException` when handlers were already set.                                                                                                                                                        |
+| `WithConsumeResultHandlersFromAssemblies` | Finds every concrete `IConsumeResultHandler<TKey, TValue>` for the worker's key and value types in the given assemblies, creates one instance of each and passes them to `WithConsumeResultHandlers`. Without arguments it searches every loaded assembly. |
+
+Every handler runs for every message, one after the other, in the order they were added. When one throws, the handlers after it do not run for that attempt.
+
+A handler lives as long as its worker. The worker is a singleton and keeps the handler instances it was built with, so one instance handles every message. With `MaxDegreeOfParallelism` above 1 that instance is called for several messages at the same time and has to be safe for it.
+
+The worker does not ask the container for handlers, so registering an `IConsumeResultHandler<TKey, TValue>` in the service collection has no effect by itself. Dependencies reach a handler in one of two ways:
+
+- `WithConsumeResultHandlersFromAssemblies` creates each handler through the service provider, so constructor parameters are resolved from the container. Without a service provider the handler needs a parameterless constructor. A handler that cannot be created is left out without an error.
+- The first parameter of the `AddKafkaConsumerWorker` callback is the `IServiceProvider`. Use it to build or resolve the instance you pass to `WithConsumeResultHandler`.
+
+Because the instance outlives every message, a handler that needs scoped services can take an `IServiceScopeFactory` and open a scope for each message:
+
+```C#
+public sealed class OrderHandler : IConsumeResultHandler<Null, string>
+{
+    private readonly IServiceScopeFactory _scopeFactory;
+
+    public OrderHandler(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;
+
+    public async Task HandleAsync(ConsumeResult<Null, string> consumeResult, CancellationToken cancellationToken)
+    {
+        using var scope = _scopeFactory.CreateScope();
+
+        var repository = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
+
+        await repository.SaveAsync(consumeResult.Message.Value, cancellationToken);
+    }
+}
+
+builder.Services.AddKafka(builder =>
+    builder.AddKafkaConsumerWorker<Null, string>((_, builder) =>
+        builder.WithConsumer(builder => { /*...*/ })
+               .WithConsumeResultHandlersFromAssemblies(typeof(OrderHandler).Assembly)));
+```
+
+### Consume Result Error Handler :rotating_light:
+
+An `IConsumeResultErrorHandler<TKey, TValue>` is called for each message whose processing failed. It runs last, after the blocking retry, the retry topic and the dead letter topic had their turn, and it runs whether or not any of them is enabled.
+
+```C#
+public sealed class ConsumeResultErrorHandler : IConsumeResultErrorHandler<Null, string>
+{
+    public Task HandleAsync(ConsumeResult<Null, string> consumeResult, Exception exception)
+    {
+        // exception is null when the processing was cancelled.
+        return Task.CompletedTask;
+    }
+}
+
+builder.Services.AddKafka(builder =>
+    builder.AddKafkaConsumerWorker<Null, string>((_, builder) =>
+        // ...
+        builder.WithConsumeResultErrorHandler(new ConsumeResultErrorHandler())));
+```
+
+A worker takes one error handler, and a second `WithConsumeResultErrorHandler` call throws an `InvalidOperationException`. The method receives no `CancellationToken`. An exception it throws is logged and the worker carries on.
+
 ### Worker Configurations :gear:
 
 Some configurations should be pointed out as they enable custom behaviors:
 
-| Configuration                           | Description                                                                                                                                                      |
-|-----------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `MaxDegreeOfParallelism`                | The maximum degree of parallelism for message processing.                                                                                                        |
-| `EnableLogging`                         | Enables logging for the worker.                                                                                                                                  |
-| `EnableDiagnostics`                     | Enables diagnostics through `System.Diagnostics` for the worker.                                                                                                 |
-| `CommitFaultedMessages`                 | Indicates whether to commit messages that have faulted during processing.                                                                                        |
-| `EnableIdempotency`                     | Enables idempotency to ensure messages are processed exactly once (Idempotent Consumer). A `IIdempotencyHandler<TKey, TValue>` should be configured accordingly. |
-| `EnableRetryOnFailure`                  | Enables retry logic when message processing fails. A `IRetryHandler<TKey, TValue>` should be configured accordingly.                                             |
-| `EnableRetryTopic`                      | Enables retrying messages to a retry topic when message processing fails.                                                                                        |
-| `RetryTopicExceptionTypeFilters`        | Filters exception types to decide which ones will be retried on a retry topic.                                                                                   |
-| `RetryTopicExceptionFilter`             | A function to filter exceptions and decide which ones will be retried on a retry topic.                                                                          |
-| `EnableDeadLetterTopic`                 | Enables sending failed messages to a dead-letter topic when processing fails.                                                                                    |
-| `EnableMessageOrderGuarantee`           | Enables guaranteeing the order of message processing. A `MessageOrderGuaranteeKeyHandler` should be configured accordingly.                                      |
-| `EmptyTopicDelay`                       | The delay when a topic has no messages to process.                                                                                                               |
-| `NotEmptyTopicDelay`                    | The delay when a topic has messages to process.                                                                                                                  |
-| `UnavailableProcessingSlotsDelay`       | The delay when processing slots are unavailable for message processing.                                                                                          |
-| `ExceptionDelay`                        | The delay after an exception occurs during message processing.                                                                                                   |
-| `PendingProcessingDelay`                | The delay when waiting for pending message processing.                                                                                                           |
+| Configuration                     | Default   | Description                                                                                                                                                                                                                                                                                                                       |
+|-----------------------------------|-----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `MaxDegreeOfParallelism`          | `1`       | The maximum degree of parallelism for message processing.                                                                                                                                                                                                                                                                         |
+| `EnableLogging`                   | `true`    | Enables logging for the worker.                                                                                                                                                                                                                                                                                                   |
+| `EnableDiagnostics`               | `true`    | Enables diagnostics through `System.Diagnostics` for the worker.                                                                                                                                                                                                                                                                  |
+| `CommitFaultedMessages`           | `false`   | Indicates whether to commit messages that have faulted during processing. When `false`, the faulted message itself is not committed, but the next message of the same partition that succeeds commits a later offset. The faulted message is therefore redelivered only if the worker restarts before that happens.               |
+| `EnableIdempotency`               | `false`   | Enables a check before each message is handled, so that a message whose id was already seen is skipped (Idempotent Consumer). A `IIdempotencyHandler<TKey, TValue>` should be configured accordingly. What the check covers, and what it does not, is described on the [Idempotency](/docs/Idempotency/RedisIdempotency.md) page. |
+| `EnableRetryOnFailure`            | `false`   | Enables retry logic when message processing fails. A `IRetryHandler<TKey, TValue>` should be configured accordingly: the handler is not used while this is `false`.                                                                                                                                                               |
+| `EnableRetryTopic`                | `false`   | Enables retrying messages to a retry topic when message processing fails. A retry producer should be configured accordingly.                                                                                                                                                                                                      |
+| `RetryTopicExceptionTypeFilters`  | none      | Exception types that are not retried on a retry topic. See the rules below the table.                                                                                                                                                                                                                                             |
+| `RetryTopicExceptionFilter`       | none      | A function to filter exceptions and decide which ones will be retried on a retry topic. An exception is retried when the function returns `true`, or when there is no function.                                                                                                                                                   |
+| `EnableDeadLetterTopic`           | `false`   | Enables sending failed messages to a dead-letter topic when processing fails. A dead letter producer should be configured accordingly.                                                                                                                                                                                            |
+| `EnableMessageOrderGuarantee`     | `false`   | Enables guaranteeing the order of message processing. A `MessageOrderGuaranteeKeyHandler` should be configured accordingly.                                                                                                                                                                                                       |
+| `EmptyTopicDelay`                 | 3 seconds | The delay when a topic has no messages to process.                                                                                                                                                                                                                                                                                |
+| `NotEmptyTopicDelay`              | 1 second  | The delay when a topic has messages to process.                                                                                                                                                                                                                                                                                   |
+| `UnavailableProcessingSlotsDelay` | 2 seconds | The delay when processing slots are unavailable for message processing.                                                                                                                                                                                                                                                           |
+| `ExceptionDelay`                  | 5 seconds | The delay after the worker fails to consume, or after an unexpected error in its loop. A failing handler does not cause it.                                                                                                                                                                                                       |
+| `PendingProcessingDelay`          | 1 second  | The delay between two checks for messages still being processed while the worker shuts down.                                                                                                                                                                                                                                      |
+
+Building the worker fails with a `KafkaConsumerWorkerConfigException` when a flag is on and the part it needs is missing: `EnableIdempotency` without an idempotency handler, `EnableRetryOnFailure` without a retry handler, `EnableRetryTopic` without a retry producer, `EnableDeadLetterTopic` without a dead letter producer, or `EnableMessageOrderGuarantee` without a key handler.
+
+`RetryTopicExceptionTypeFilters` lists the exceptions that stay away from the retry topic:
+
+- A listed type is excluded. Every other exception is retried, as long as `RetryTopicExceptionFilter` accepts it.
+- The match is on the exact type of the exception. A subclass of a listed type is still retried.
+- Each name is resolved with `Type.GetType(name, throwOnError: false, ignoreCase: true)`. Types of the .NET core library, such as `System.ArgumentException`, resolve by their full name. Any other type needs its assembly-qualified name, such as `MyApp.Orders.OrderRejectedException, MyApp`. A name that cannot be resolved is dropped without an error and filters nothing.
+
+With `MaxDegreeOfParallelism` above 1 and a key type other than `Null` or `Ignore`, the worker already takes a lock per message key, so messages that share a key are processed one at a time. `EnableMessageOrderGuarantee` is not needed for that. It lets a `MessageOrderGuaranteeKeyHandler` choose the value the lock is taken on, which is also the way to get the lock when the key type is `Null` or `Ignore`.
 
 ### Retry Worker (Non-Blocking Retry) :cyclone::repeat:
 
@@ -97,21 +181,32 @@ var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddKafka(builder =>
     builder.AddKafkaConsumerWorker<Null, string>((_, builder) =>
-        // ... 
-        builder.WithWorkerConfiguration(builder => 
-            builder.WithEnableRetryTopic(true)) // Enables retry topic
-                .WithRetryProducer(builder =>
-                    builder.WithProducerConfiguration(builder =>
-                        builder.WithBootstrapServers("localhost:9092"))
-                               .WithJsonCoreValueSerializer())) // Set your desired serializer.
+        builder.WithConsumer(builder =>
+            builder.WithConsumerConfiguration(builder =>
+                builder.WithBootstrapServers("localhost:9092")
+                       .WithGroupId("test-worker-group")
+                       .WithAutoOffsetReset(AutoOffsetReset.Earliest)
+                       .WithEnableAutoCommit(false)
+                       .WithEnableAutoOffsetStore(false)
+                       .WithDefaultTimeout(TimeSpan.FromSeconds(1))
+                       .WithTopicSubscriptions(["test-topic"])))
+               .WithConsumeResultHandler(ConsumeResultHandler.Create())
+               .WithWorkerConfiguration(builder => 
+                   builder.WithEnableRetryTopic(true)) // Enables retry topic
+               .WithRetryProducer(builder =>
+                   builder.WithProducerConfiguration(builder =>
+                       builder.WithBootstrapServers("localhost:9092"))
+                              .WithJsonCoreValueSerializer())) // Set your desired serializer.
            .AddKafkaRetryConsumerWorker((_, builder) =>
                builder.WithConsumer(builder =>
                    builder.WithConsumerConfiguration(builder =>
                        builder.WithBootstrapServers("localhost:9092")
-                              .WithGroupId("test-retry-worker-group")
+                              .WithGroupId("test-worker-group") // Same group id as the worker above
                               .WithAutoOffsetReset(AutoOffsetReset.Earliest)
                               .WithEnableAutoCommit(false)
-                              .WithEnableAutoOffsetStore(false))
+                              .WithEnableAutoOffsetStore(false)
+                              .WithDefaultTimeout(TimeSpan.FromSeconds(1))
+                              .WithTopicSubscriptions(["test-topic.Retry"])) // The retry topic of the worker above
                           .WithJsonCoreValueDeserializer()) // Set your desired deserializer.
                       .WithSourceProducer(builder =>
                           builder.WithProducerConfiguration(builder =>
@@ -119,6 +214,16 @@ builder.Services.AddKafka(builder =>
 ```
 
 By default, retry workers are going to be registered as **Singleton**.
+
+For the two workers to work together:
+
+- The worker produces a faulted message from `test-topic` to `test-topic.Retry`: the source topic plus the `.Retry` suffix. A `DefaultTopic` on the retry producer replaces that name and must end with `.Retry` too.
+- The retry worker has to consume that topic. Either subscribe or assign its consumer to it, as the sample does, or leave the consumer without subscription and assignment and set `DefaultTopic` on the source producer: the retry worker then subscribes to `{DefaultTopic}.Retry` when it starts. With neither, the retry worker has no topic to consume. A topic the retry worker's consumer subscribes to must end with `.Retry`.
+- The retry worker's consumer uses the same `GroupId` as the worker. Every message on the retry topic carries the group id of the worker that produced it, and a retry worker in another group skips the message unless its `EnableIdempotency` is on.
+
+The source producer writes the message back to the topic it came from. When it has a `DefaultTopic`, that topic is used instead.
+
+How the retry topic and the DLT work, from the headers to the payload, is described in [Retry and Dead Letter Topics](/docs/Core/RetryAndDeadLetter.md).
 
 For enabling Dead Letter Topic (DLT) functionality, the following configuration should be added to the setup. This ensures that messages which have exhausted all retry attempts are routed to the DLT for further inspection or handling:
 
@@ -138,30 +243,36 @@ builder.Services.AddKafka(builder =>
                        .WithDeadLetterProducer(builder =>
                            builder.WithProducerConfiguration(builder =>
                                builder.WithBootstrapServers("localhost:9092"))
-                                      .WithJsonCoreValueSerializer()))); // Set your desired deserializer.
+                                      .WithJsonCoreValueSerializer()))); // Set your desired serializer.
 ```
-Note: If DLT functionality is not required, this configuration can be omitted, similar to the retry topic configuration.
+Note: If DLT functionality is not required, this configuration can be omitted, similar to the retry topic configuration. A message that used up its retry attempts is then logged and not sent anywhere.
 
 ### Retry Worker Configurations :gear:
 
 Some configurations should be pointed out as they enable custom behaviors:
 
-| Configuration                          | Description                                                                                                                                                      |
-|----------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `MaxDegreeOfParallelism`               | The maximum degree of parallelism for message processing.                                                                                                        |
-| `EnableLogging`                        | Enables logging for the retry worker.                                                                                                                            |
-| `EnableDiagnostics`                    | Enables diagnostics through `System.Diagnostics` for the retry worker.                                                                                           |
-| `CommitFaultedMessages`                | Indicates whether to commit messages that have faulted during processing.                                                                                        |
-| `EnableIdempotency`                    | Enables idempotency to ensure messages are processed exactly once (Idempotent Consumer). A `IIdempotencyHandler<TKey, TValue>` should be configured accordingly. |
-| `EnableRetryOnFailure`                 | Enables retry logic when message processing fails. A `IRetryHandler<TKey, TValue>` should be configured accordingly.                                             |
-| `EnableDeadLetterTopic`                | Enables sending failed messages to a dead-letter topic when processing has exhausted all retry attempts.                                                         |
-| `RetryCount`                           | The number of times to retry message processing upon failure.                                                                                                    |
-| `EmptyTopicDelay`                      | The delay when a topic has no messages to process.                                                                                                               |
-| `NotEmptyTopicDelay`                   | The delay when a topic has messages to process.                                                                                                                  |
-| `UnavailableProcessingSlotsDelay`      | The delay when processing slots are unavailable for message processing.                                                                                          |
-| `ExceptionDelay`                       | The delay after an exception occurs during message processing.                                                                                                   |
-| `PendingProcessingDelay`               | The delay when waiting for pending message processing.                                                                                                           |
-| `RetryTopicDelay`                      | The delay before retrying message processing on a retry topic.                                                                                                   |
+| Configuration                     | Default   | Description                                                                                                                                                                                                                                                                                                                       |
+|-----------------------------------|-----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `MaxDegreeOfParallelism`          | `1`       | The maximum degree of parallelism for message processing.                                                                                                                                                                                                                                                                         |
+| `EnableLogging`                   | `true`    | Enables logging for the retry worker.                                                                                                                                                                                                                                                                                             |
+| `EnableDiagnostics`               | `true`    | Enables diagnostics through `System.Diagnostics` for the retry worker.                                                                                                                                                                                                                                                            |
+| `CommitFaultedMessages`           | `false`   | Indicates whether to commit messages that have faulted during processing. It behaves as described for the worker.                                                                                                                                                                                                                 |
+| `EnableIdempotency`               | `false`   | Enables a check before each message is handled, so that a message whose id was already seen is skipped (Idempotent Consumer). A `IIdempotencyHandler<TKey, TValue>` should be configured accordingly. What the check covers, and what it does not, is described on the [Idempotency](/docs/Idempotency/RedisIdempotency.md) page. |
+| `EnableRetryOnFailure`            | `false`   | Enables retry logic when message processing fails. A `IRetryHandler<TKey, TValue>` should be configured accordingly: the handler is not used while this is `false`.                                                                                                                                                               |
+| `EnableDeadLetterTopic`           | `false`   | Enables sending failed messages to a dead-letter topic when processing has exhausted all retry attempts. A dead letter producer should be configured accordingly.                                                                                                                                                                 |
+| `RetryCount`                      | `1`       | The number of times a message is sent back to its source topic.                                                                                                                                                                                                                                                                   |
+| `EmptyTopicDelay`                 | 3 seconds | The delay when a topic has no messages to process.                                                                                                                                                                                                                                                                                |
+| `NotEmptyTopicDelay`              | 1 second  | The delay when a topic has messages to process.                                                                                                                                                                                                                                                                                   |
+| `UnavailableProcessingSlotsDelay` | 2 seconds | The delay when processing slots are unavailable for message processing.                                                                                                                                                                                                                                                           |
+| `ExceptionDelay`                  | 5 seconds | The delay after the retry worker fails to consume, or after an unexpected error in its loop.                                                                                                                                                                                                                                      |
+| `PendingProcessingDelay`          | 1 second  | The delay between two checks for messages still being processed while the retry worker shuts down.                                                                                                                                                                                                                                |
+| `RetryTopicDelay`                 | 1 minute  | The delay before retrying message processing on a retry topic. It is counted from the timestamp of the message on the retry topic.                                                                                                                                                                                                |
+
+### Graceful Shutdown :stop_sign:
+
+When the host stops, a worker stops polling and waits for the messages it has already dispatched. Every `PendingProcessingDelay` it commits the ones that completed and runs the failure steps for the ones that faulted, and it returns when none is left. The worker puts no timeout on this wait, so a handler that never returns keeps the worker from finishing.
+
+The `CancellationToken` a handler receives is cancelled when the host stops. A handler that does not react to it runs to its end and its message is committed as usual. Processing that ends as cancelled, for instance because the handler threw an `OperationCanceledException`, counts as faulted with no exception: the message is not committed unless `CommitFaultedMessages` is on, it does not go to the retry topic, and it goes to the DLT when `EnableDeadLetterTopic` is on.
 
 | [Go Back](/docs/Usage.md) |
-|---------------------------| 
+|---------------------------|
