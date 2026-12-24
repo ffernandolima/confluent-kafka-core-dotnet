@@ -225,7 +225,8 @@ request-reply worker, so its defaults differ:
   exhausted the caller receives a `KafkaReplyException`, and the request then goes to the dead letter
   topic if one is enabled. A failed request is committed, because its caller has been told.
 - The retry topic is not available on a request-reply worker and the builder refuses it. A request
-  retried later would run again for a caller that already received its failure.
+  retried later would run again for a caller that already received its failure. The builder refuses
+  `RedeliverFaultedMessages` for the same reason.
 - The reply cannot be produced: the failure is logged and the request stays processed. The caller
   times out. Running the handler again would not help, and would repeat what it already did.
 - An idempotency check suppresses a duplicate: no handler runs, and the caller receives a

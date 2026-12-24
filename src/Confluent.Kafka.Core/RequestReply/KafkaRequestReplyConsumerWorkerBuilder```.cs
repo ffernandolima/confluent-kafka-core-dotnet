@@ -232,6 +232,15 @@ namespace Confluent.Kafka.Core.RequestReply
                         [nameof(WorkerConfig.EnableRetryTopic)]));
             }
 
+            // A request read again would be answered a second time, after its caller was told it failed.
+            if (WorkerConfig.RedeliverFaultedMessages)
+            {
+                validationResults.Add(
+                    new ValidationResult(
+                        $"{nameof(WorkerConfig.RedeliverFaultedMessages)} must be false.",
+                        [nameof(WorkerConfig.RedeliverFaultedMessages)]));
+            }
+
             if (validationResults.Count > 0)
             {
                 throw new KafkaConsumerWorkerConfigException(validationResults);

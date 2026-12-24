@@ -26,6 +26,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         private readonly IKafkaConsumerWorkerOptions<TKey, TValue> _options;
 
         private bool _fetchingPaused;
+        private bool _redeliveryPending;
         private CancellationToken _stoppingToken;
 
         protected internal ILogger Logger { get; }
@@ -165,6 +166,13 @@ namespace Confluent.Kafka.Core.Hosting.Internal
 
         protected virtual ExecutionResult ExecuteInternal(CancellationToken cancellationToken)
         {
+            if (_redeliveryPending)
+            {
+                _redeliveryPending = false;
+
+                return ExecutionResult.FaultedMessageRedelivery;
+            }
+
             if (AsyncLock.CurrentCount <= 0)
             {
                 Logger.LogNoAvailableSlots();
@@ -329,9 +337,19 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                             StoreOffset(workItem);
                         }
 
-                        if (!workItem.IsHandled)
+                        try
                         {
-                            await HandleFaultedWorkItem(workItem).ConfigureAwait(false);
+                            if (!workItem.IsHandled)
+                            {
+                                await HandleFaultedWorkItem(workItem).ConfigureAwait(false);
+                            }
+                        }
+                        finally
+                        {
+                            if (_options.WorkerConfig!.RedeliverFaultedMessages && !workItem.IsForwarded)
+                            {
+                                RedeliverWorkItem(workItem);
+                            }
                         }
                     }
                 }
@@ -617,13 +635,20 @@ namespace Confluent.Kafka.Core.Hosting.Internal
 
                 RecordProcessingMetrics(workItem, exception);
 
+                var forwarded = false;
+
                 if (_options.WorkerConfig!.EnableRetryTopic && ShouldProduceRetryMessage(exception, messageId))
                 {
-                    await ProduceRetryMessageAsync(consumeResult, messageId, exception).ConfigureAwait(false);
+                    forwarded = await ProduceRetryMessageAsync(consumeResult, messageId, exception).ConfigureAwait(false);
                 }
                 else if (_options.WorkerConfig!.EnableDeadLetterTopic)
                 {
-                    await ProduceDeadLetterMessageAsync(consumeResult, messageId, exception).ConfigureAwait(false);
+                    forwarded = await ProduceDeadLetterMessageAsync(consumeResult, messageId, exception).ConfigureAwait(false);
+                }
+
+                if (forwarded)
+                {
+                    workItem.SetForwarded();
                 }
             }
             finally
@@ -722,6 +747,36 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             return workItem.IsCancelledByStop;
         }
 
+        /// <summary>
+        /// Puts the partition back on the faulted message, so the next fetch returns it again. The
+        /// messages of the partition that were dispatched after it come back with it.
+        /// </summary>
+        private void RedeliverWorkItem(BackgroundWorkItem<TKey, TValue> workItem)
+        {
+            // A stopping worker fetches nothing more. Leaving the message uncommitted is what brings it back.
+            if (!_stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    _options.Consumer!.Seek(workItem.ConsumeResult.TopicPartitionOffset);
+                }
+                catch (Exception ex)
+                {
+                    // Typically the partition is no longer assigned to this consumer. Its new owner
+                    // reads from the committed offset, which is not past this message.
+                    Logger.LogMessageRedeliveryFailure(ex, workItem.MessageId);
+
+                    return;
+                }
+
+                _redeliveryPending = true;
+            }
+
+            SupersedeFollowingWorkItems(workItem);
+
+            Logger.LogMessageRedelivery(workItem.MessageId);
+        }
+
         // A later message of the same partition must not be committed, or its offset would cover this one.
         private void SupersedeFollowingWorkItems(BackgroundWorkItem<TKey, TValue> workItem)
         {
@@ -747,7 +802,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             return shouldProduce;
         }
 
-        protected virtual async Task ProduceRetryMessageAsync(ConsumeResult<TKey, TValue> consumeResult, object messageId, Exception exception = null)
+        protected virtual async Task<bool> ProduceRetryMessageAsync(ConsumeResult<TKey, TValue> consumeResult, object messageId, Exception exception = null)
         {
             var headers = consumeResult.Message!.Headers?.ToDictionary();
 
@@ -764,14 +819,18 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             try
             {
                 await _options.RetryProducer!.ProduceAsync(retryTopic, message).ConfigureAwait(false);
+
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.LogRetryProductionFailure(ex, messageId, retryTopic);
+
+                return false;
             }
         }
 
-        protected virtual async Task ProduceDeadLetterMessageAsync(ConsumeResult<TKey, TValue> consumeResult, object messageId, Exception exception = null)
+        protected virtual async Task<bool> ProduceDeadLetterMessageAsync(ConsumeResult<TKey, TValue> consumeResult, object messageId, Exception exception = null)
         {
             var message = CreateMetadataMessage(consumeResult, messageId, exception);
 
@@ -784,10 +843,14 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             try
             {
                 await _options.DeadLetterProducer!.ProduceAsync(deadLetterTopic, message).ConfigureAwait(false);
+
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.LogDeadLetterProductionFailure(ex, messageId, deadLetterTopic);
+
+                return false;
             }
         }
 
@@ -919,6 +982,7 @@ namespace Confluent.Kafka.Core.Hosting.Internal
                 ExecutionResult.NoAvailableSlots => _options.WorkerConfig!.UnavailableProcessingSlotsDelay,
                 ExecutionResult.NoAvailableMessages => _options.WorkerConfig!.EmptyTopicDelay,
                 ExecutionResult.Dispatched => _options.WorkerConfig!.NotEmptyTopicDelay,
+                ExecutionResult.FaultedMessageRedelivery => _options.WorkerConfig!.FaultedMessageRedeliveryDelay,
                 ExecutionResult.UnhandledException => _options.WorkerConfig!.ExceptionDelay,
                 _ => throw new ArgumentOutOfRangeException(nameof(executionResult))
             };

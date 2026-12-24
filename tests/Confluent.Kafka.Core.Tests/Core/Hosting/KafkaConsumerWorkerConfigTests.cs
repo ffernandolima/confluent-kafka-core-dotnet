@@ -15,7 +15,8 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
             { nameof(KafkaConsumerWorkerConfig.NotEmptyTopicDelay), (config, delay) => config.NotEmptyTopicDelay = delay },
             { nameof(KafkaConsumerWorkerConfig.UnavailableProcessingSlotsDelay), (config, delay) => config.UnavailableProcessingSlotsDelay = delay },
             { nameof(KafkaConsumerWorkerConfig.ExceptionDelay), (config, delay) => config.ExceptionDelay = delay },
-            { nameof(KafkaConsumerWorkerConfig.PendingProcessingDelay), (config, delay) => config.PendingProcessingDelay = delay }
+            { nameof(KafkaConsumerWorkerConfig.PendingProcessingDelay), (config, delay) => config.PendingProcessingDelay = delay },
+            { nameof(KafkaConsumerWorkerConfig.FaultedMessageRedeliveryDelay), (config, delay) => config.FaultedMessageRedeliveryDelay = delay }
         };
 
         [Theory]
@@ -70,6 +71,44 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
 
             // Assert
             Assert.DoesNotContain(results, result => result.MemberNames.Contains(delayName));
+        }
+
+        [Fact]
+        public void Validate_WithRedeliveryAndCommitOfFaultedMessages_ReportsBoth()
+        {
+            // Arrange
+            var workerConfig = new KafkaConsumerWorkerConfig
+            {
+                CommitFaultedMessages = true,
+                RedeliverFaultedMessages = true
+            };
+
+            // Act
+            var results = workerConfig.Validate(new ValidationContext(workerConfig)).ToList();
+
+            // Assert
+            var result = Assert.Single(results);
+
+            Assert.Equal(
+                $"{nameof(KafkaConsumerWorkerConfig.RedeliverFaultedMessages)} cannot be enabled together with {nameof(KafkaConsumerWorkerConfig.CommitFaultedMessages)}.",
+                result.ErrorMessage);
+
+            Assert.Equal(
+                [nameof(KafkaConsumerWorkerConfig.RedeliverFaultedMessages), nameof(KafkaConsumerWorkerConfig.CommitFaultedMessages)],
+                result.MemberNames);
+        }
+
+        [Fact]
+        public void Validate_WithRedeliveryOfFaultedMessagesAlone_ReportsNothing()
+        {
+            // Arrange
+            var workerConfig = new KafkaConsumerWorkerConfig { RedeliverFaultedMessages = true };
+
+            // Act
+            var results = workerConfig.Validate(new ValidationContext(workerConfig)).ToList();
+
+            // Assert
+            Assert.Empty(results);
         }
 
         [Fact]

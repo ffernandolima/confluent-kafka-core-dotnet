@@ -28,6 +28,7 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
 
         private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan WorkerDelay = TimeSpan.FromMilliseconds(100);
+        private static readonly TimeSpan FailureDelay = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan CommittedTimeout = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan ExecutionDeadline = TimeSpan.FromSeconds(40);
@@ -69,7 +70,13 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
         public enum KafkaTopic
         {
             [Description("slow-processing-test-topic")]
-            SlowProcessingTestTopic
+            SlowProcessingTestTopic,
+
+            [Description("redelivery-test-topic")]
+            RedeliveryTestTopic,
+
+            [Description("parallel-redelivery-test-topic")]
+            ParallelRedeliveryTestTopic
         }
 
         private sealed class RecordingConsumeResultHandler(Func<string, Task> handle) : IConsumeResultHandler<Null, string>
@@ -113,39 +120,12 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
 
             var consumer = CreateConsumer(topic, groupId: $"slow-processing-test-group-{Guid.NewGuid():N}");
 
-            using var worker = new KafkaConsumerWorkerBuilder<Null, string>(
-                new KafkaConsumerWorkerConfig
-                {
-                    EnableLogging = false,
-                    EmptyTopicDelay = WorkerDelay,
-                    NotEmptyTopicDelay = WorkerDelay,
-                    UnavailableProcessingSlotsDelay = WorkerDelay,
-                    PendingProcessingDelay = WorkerDelay
-                })
-                .WithConsumer(consumer)
-                .WithConsumeResultHandler(handler)
-                .Build();
+            using var worker = CreateWorker(consumer, handler);
 
             await ProduceAsync(topic, "value-0", "value-1", "value-2");
 
-            using var stoppingTokenSource = new CancellationTokenSource();
-
             // Act
-            await worker.StartAsync(stoppingTokenSource.Token);
-
-            var execution = Task.Run(() => worker.ExecuteAsync(stoppingTokenSource.Token));
-
-            var stopwatch = Stopwatch.StartNew();
-
-            while (stopwatch.Elapsed < ExecutionDeadline &&
-                   GetCommittedOffset(consumer, topic) < 3)
-            {
-                await Task.Delay(WorkerDelay);
-            }
-
-            stoppingTokenSource.Cancel();
-
-            await execution;
+            await ExecuteUntilCommittedAsync(worker, consumer, topic, committedOffset: 3);
 
             // Assert
             Assert.Equal(["value-0", "value-1", "value-2"], handler.HandledValues);
@@ -153,7 +133,152 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
             Assert.Equal(3, GetCommittedOffset(consumer, topic));
         }
 
+        [Fact]
+        public async Task ExecuteAsync_WithRedelivery_ReadsAFaultedMessageAgainBeforeItMovesOn()
+        {
+            // Arrange
+            var topic = KafkaTopic.RedeliveryTestTopic.GetDescription();
+
+            var failed = 0;
+
+            // The first attempt outlasts the loop delay, so the partition is paused when the worker seeks back.
+            var handler = new RecordingConsumeResultHandler(
+                async value =>
+                {
+                    if (value == "value-0" && Interlocked.Exchange(ref failed, 1) == 0)
+                    {
+                        await Task.Delay(FailureDelay);
+
+                        throw new InvalidOperationException("Faulty processing.");
+                    }
+                });
+
+            var consumer = CreateConsumer(topic, groupId: $"redelivery-test-group-{Guid.NewGuid():N}");
+
+            using var worker = CreateWorker(
+                consumer,
+                handler,
+                workerConfig => workerConfig.RedeliverFaultedMessages = true);
+
+            await ProduceAsync(topic, "value-0", "value-1", "value-2");
+
+            // Act
+            await ExecuteUntilCommittedAsync(worker, consumer, topic, committedOffset: 3);
+
+            // Assert
+            Assert.Equal(["value-0", "value-0", "value-1", "value-2"], handler.HandledValues);
+
+            Assert.Equal(3, GetCommittedOffset(consumer, topic));
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WithRedeliveryAndParallelProcessing_DoesNotCommitPastTheFaultedMessage()
+        {
+            // Arrange
+            var topic = KafkaTopic.ParallelRedeliveryTestTopic.GetDescription();
+
+            var failed = 0;
+
+            var committedOffsetAtTheFailure = -1L;
+
+            IKafkaConsumer<Null, string> consumer = null;
+
+            var handler = new RecordingConsumeResultHandler(
+                async value =>
+                {
+                    if (value == "value-0" && Interlocked.Exchange(ref failed, 1) == 0)
+                    {
+                        // Long enough for the later messages to complete before this one fails.
+                        await Task.Delay(FailureDelay);
+
+                        throw new InvalidOperationException("Faulty processing.");
+                    }
+
+                    if (value == "value-0")
+                    {
+                        Interlocked.Exchange(ref committedOffsetAtTheFailure, GetCommittedOffset(consumer, topic));
+                    }
+                });
+
+            consumer = CreateConsumer(topic, groupId: $"parallel-redelivery-test-group-{Guid.NewGuid():N}");
+
+            using var worker = CreateWorker(
+                consumer,
+                handler,
+                workerConfig =>
+                {
+                    workerConfig.MaxDegreeOfParallelism = 3;
+                    workerConfig.RedeliverFaultedMessages = true;
+                });
+
+            await ProduceAsync(topic, "value-0", "value-1", "value-2");
+
+            // Act
+            await ExecuteUntilCommittedAsync(worker, consumer, topic, committedOffset: 3);
+
+            // Assert
+            var handledValues = handler.HandledValues;
+
+            Assert.Equal(2, handledValues.Count(value => value == "value-0"));
+            Assert.Contains("value-1", handledValues);
+            Assert.Contains("value-2", handledValues);
+
+            Assert.Equal(0, Interlocked.Read(ref committedOffsetAtTheFailure));
+
+            Assert.Equal(3, GetCommittedOffset(consumer, topic));
+        }
+
         #region Helpers
+
+        private static IKafkaConsumerWorker<Null, string> CreateWorker(
+            IKafkaConsumer<Null, string> consumer,
+            IConsumeResultHandler<Null, string> handler,
+            Action<KafkaConsumerWorkerConfig> configureWorker = null)
+        {
+            var workerConfig = new KafkaConsumerWorkerConfig
+            {
+                EnableLogging = false,
+                EmptyTopicDelay = WorkerDelay,
+                NotEmptyTopicDelay = WorkerDelay,
+                UnavailableProcessingSlotsDelay = WorkerDelay,
+                PendingProcessingDelay = WorkerDelay,
+                FaultedMessageRedeliveryDelay = WorkerDelay
+            };
+
+            configureWorker?.Invoke(workerConfig);
+
+            var worker = new KafkaConsumerWorkerBuilder<Null, string>(workerConfig)
+                .WithConsumer(consumer)
+                .WithConsumeResultHandler(handler)
+                .Build();
+
+            return worker;
+        }
+
+        private static async Task ExecuteUntilCommittedAsync(
+            IKafkaConsumerWorker<Null, string> worker,
+            IKafkaConsumer<Null, string> consumer,
+            string topic,
+            long committedOffset)
+        {
+            using var stoppingTokenSource = new CancellationTokenSource();
+
+            await worker.StartAsync(stoppingTokenSource.Token);
+
+            var execution = Task.Run(() => worker.ExecuteAsync(stoppingTokenSource.Token));
+
+            var stopwatch = Stopwatch.StartNew();
+
+            while (stopwatch.Elapsed < ExecutionDeadline &&
+                   GetCommittedOffset(consumer, topic) < committedOffset)
+            {
+                await Task.Delay(WorkerDelay);
+            }
+
+            stoppingTokenSource.Cancel();
+
+            await execution;
+        }
 
         private static IKafkaConsumer<Null, string> CreateConsumer(string topic, string groupId)
         {

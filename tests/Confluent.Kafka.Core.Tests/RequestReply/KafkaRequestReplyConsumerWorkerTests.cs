@@ -112,6 +112,19 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
         }
 
         [Fact]
+        public void Build_RejectsTheRedeliveryOfFaultedMessages()
+        {
+            var builder = CreateBuilder(new DelegateReplyHandler(_ => "answer"))
+                .WithWorkerConfiguration(worker => worker
+                    .WithCommitFaultedMessages(false)
+                    .WithRedeliverFaultedMessages(true));
+
+            var exception = Assert.Throws<KafkaConsumerWorkerConfigException>(builder.Build);
+
+            Assert.Contains(exception.Results, result => result.MemberNames.Contains(nameof(IKafkaConsumerWorkerConfig.RedeliverFaultedMessages)));
+        }
+
+        [Fact]
         public void Build_RejectsAConsumerThatWouldNotPoll()
         {
             var requestConsumer = new RequestConsumer(consumer => consumer.DefaultTimeout = TimeSpan.Zero);

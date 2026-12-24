@@ -25,6 +25,7 @@ namespace Confluent.Kafka.Core.Hosting.Retry
         public bool EnableLogging { get; set; } = true;
         public bool EnableDiagnostics { get; set; } = true;
         public bool CommitFaultedMessages { get; set; }
+        public bool RedeliverFaultedMessages { get; set; }
         public bool EnableIdempotency { get; set; }
         public bool EnableRetryOnFailure { get; set; }
         public bool EnableDeadLetterTopic { get; set; }
@@ -34,6 +35,7 @@ namespace Confluent.Kafka.Core.Hosting.Retry
         public TimeSpan UnavailableProcessingSlotsDelay { get; set; } = new TimeSpan(0, 0, 2);
         public TimeSpan ExceptionDelay { get; set; } = new TimeSpan(0, 0, 5);
         public TimeSpan PendingProcessingDelay { get; set; } = new TimeSpan(0, 0, 1);
+        public TimeSpan FaultedMessageRedeliveryDelay { get; set; } = new TimeSpan(0, 0, 5);
         public TimeSpan RetryTopicDelay { get; set; } = new TimeSpan(0, 1, 0);
 
         #endregion IKafkaRetryConsumerWorkerConfig Members
@@ -48,6 +50,7 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                 EnableLogging = EnableLogging,
                 EnableDiagnostics = EnableDiagnostics,
                 CommitFaultedMessages = CommitFaultedMessages,
+                RedeliverFaultedMessages = RedeliverFaultedMessages,
                 EnableIdempotency = EnableIdempotency,
                 EnableRetryOnFailure = EnableRetryOnFailure,
                 EnableDeadLetterTopic = EnableDeadLetterTopic,
@@ -55,7 +58,8 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                 NotEmptyTopicDelay = NotEmptyTopicDelay,
                 UnavailableProcessingSlotsDelay = UnavailableProcessingSlotsDelay,
                 ExceptionDelay = ExceptionDelay,
-                PendingProcessingDelay = PendingProcessingDelay
+                PendingProcessingDelay = PendingProcessingDelay,
+                FaultedMessageRedeliveryDelay = FaultedMessageRedeliveryDelay
             };
 
             return _mappedConfig;
@@ -193,6 +197,26 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                 yield return new ValidationResult(
                     $"{nameof(workerConfig.PendingProcessingDelay)} cannot be negative.",
                     [nameof(workerConfig.PendingProcessingDelay)]);
+            }
+
+            if (workerConfig.RedeliverFaultedMessages && workerConfig.CommitFaultedMessages)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.RedeliverFaultedMessages)} cannot be enabled together with {nameof(workerConfig.CommitFaultedMessages)}.",
+                    [nameof(workerConfig.RedeliverFaultedMessages), nameof(workerConfig.CommitFaultedMessages)]);
+            }
+
+            if (workerConfig.FaultedMessageRedeliveryDelay == Timeout.InfiniteTimeSpan)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.FaultedMessageRedeliveryDelay)} cannot be infinite.",
+                    [nameof(workerConfig.FaultedMessageRedeliveryDelay)]);
+            }
+            else if (workerConfig.FaultedMessageRedeliveryDelay < TimeSpan.Zero)
+            {
+                yield return new ValidationResult(
+                    $"{nameof(workerConfig.FaultedMessageRedeliveryDelay)} cannot be negative.",
+                    [nameof(workerConfig.FaultedMessageRedeliveryDelay)]);
             }
 
             if (workerConfig.RetryTopicDelay == Timeout.InfiniteTimeSpan)

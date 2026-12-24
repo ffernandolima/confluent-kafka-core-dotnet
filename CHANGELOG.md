@@ -43,6 +43,13 @@ first delivery.
   from `IConfiguration`. An implementation of that interface outside this library has to add the method.
 - Every package now carries the repository README, and a `.snupkg` symbol package is built next to it.
   The symbols point at the exact commit through Source Link, so a debugger can step into the library.
+- `RedeliverFaultedMessages` on the worker and the retry worker, off by default, with
+  `WithRedeliverFaultedMessages`. A faulted message that reached neither the retry topic nor the dead
+  letter topic is read again: the worker seeks its partition back to it, and neither the message nor
+  the later messages of the partition are committed until it is processed. This also covers a retry
+  or dead letter message that could not be produced. `FaultedMessageRedeliveryDelay`, 5 seconds by
+  default, is the wait before the worker fetches again. The setting cannot be combined with
+  `CommitFaultedMessages`, and a request-reply worker refuses it.
 
 ### Changed
 
@@ -81,6 +88,9 @@ first delivery.
   starts. The later messages of its partition that were already dispatched are not committed either.
   A request-reply worker sends no error reply for such a request. Processing cancelled for another
   reason is still a failure.
+- `IKafkaConsumerWorkerConfig`, `IKafkaConsumerWorkerConfigBuilder`, `IKafkaRetryConsumerWorkerConfig`
+  and `IKafkaRetryConsumerWorkerConfigBuilder` gained the members of the redelivery settings. Code
+  that implements one of these interfaces has to add them.
 
 ### Fixed
 

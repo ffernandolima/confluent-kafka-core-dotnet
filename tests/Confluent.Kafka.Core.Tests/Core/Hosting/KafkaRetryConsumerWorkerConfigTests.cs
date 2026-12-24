@@ -16,6 +16,7 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
             { nameof(KafkaRetryConsumerWorkerConfig.UnavailableProcessingSlotsDelay), (config, delay) => config.UnavailableProcessingSlotsDelay = delay },
             { nameof(KafkaRetryConsumerWorkerConfig.ExceptionDelay), (config, delay) => config.ExceptionDelay = delay },
             { nameof(KafkaRetryConsumerWorkerConfig.PendingProcessingDelay), (config, delay) => config.PendingProcessingDelay = delay },
+            { nameof(KafkaRetryConsumerWorkerConfig.FaultedMessageRedeliveryDelay), (config, delay) => config.FaultedMessageRedeliveryDelay = delay },
             { nameof(KafkaRetryConsumerWorkerConfig.RetryTopicDelay), (config, delay) => config.RetryTopicDelay = delay }
         };
 
@@ -71,6 +72,44 @@ namespace Confluent.Kafka.Core.Tests.Core.Hosting
 
             // Assert
             Assert.DoesNotContain(results, result => result.MemberNames.Contains(delayName));
+        }
+
+        [Fact]
+        public void Validate_WithRedeliveryAndCommitOfFaultedMessages_ReportsBoth()
+        {
+            // Arrange
+            var workerConfig = new KafkaRetryConsumerWorkerConfig
+            {
+                CommitFaultedMessages = true,
+                RedeliverFaultedMessages = true
+            };
+
+            // Act
+            var results = workerConfig.Validate(new ValidationContext(workerConfig)).ToList();
+
+            // Assert
+            var result = Assert.Single(results);
+
+            Assert.Equal(
+                $"{nameof(KafkaRetryConsumerWorkerConfig.RedeliverFaultedMessages)} cannot be enabled together with {nameof(KafkaRetryConsumerWorkerConfig.CommitFaultedMessages)}.",
+                result.ErrorMessage);
+
+            Assert.Equal(
+                [nameof(KafkaRetryConsumerWorkerConfig.RedeliverFaultedMessages), nameof(KafkaRetryConsumerWorkerConfig.CommitFaultedMessages)],
+                result.MemberNames);
+        }
+
+        [Fact]
+        public void Validate_WithRedeliveryOfFaultedMessagesAlone_ReportsNothing()
+        {
+            // Arrange
+            var workerConfig = new KafkaRetryConsumerWorkerConfig { RedeliverFaultedMessages = true };
+
+            // Act
+            var results = workerConfig.Validate(new ValidationContext(workerConfig)).ToList();
+
+            // Assert
+            Assert.Empty(results);
         }
 
         [Fact]

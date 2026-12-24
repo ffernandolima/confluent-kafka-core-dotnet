@@ -14,6 +14,12 @@ namespace Confluent.Kafka.Core.Hosting.Retry
 
         IKafkaRetryConsumerWorkerConfigBuilder WithCommitFaultedMessages(bool commitFaultedMessages);
 
+        /// <summary>
+        /// Reads a faulted message again when it did not reach the dead letter topic. The partition
+        /// does not move past the message until it is processed.
+        /// </summary>
+        IKafkaRetryConsumerWorkerConfigBuilder WithRedeliverFaultedMessages(bool redeliverFaultedMessages);
+
         IKafkaRetryConsumerWorkerConfigBuilder WithEnableIdempotency(bool enableIdempotency);
 
         IKafkaRetryConsumerWorkerConfigBuilder WithEnableRetryOnFailure(bool enableRetryOnFailure);
@@ -31,6 +37,11 @@ namespace Confluent.Kafka.Core.Hosting.Retry
         IKafkaRetryConsumerWorkerConfigBuilder WithExceptionDelay(TimeSpan exceptionDelay);
 
         IKafkaRetryConsumerWorkerConfigBuilder WithPendingProcessingDelay(TimeSpan pendingProcessingDelay);
+
+        /// <summary>
+        /// Sets how long the worker waits before it fetches again after it put a faulted message back.
+        /// </summary>
+        IKafkaRetryConsumerWorkerConfigBuilder WithFaultedMessageRedeliveryDelay(TimeSpan faultedMessageRedeliveryDelay);
 
         IKafkaRetryConsumerWorkerConfigBuilder WithRetryTopicDelay(TimeSpan retryTopicDelay);
 

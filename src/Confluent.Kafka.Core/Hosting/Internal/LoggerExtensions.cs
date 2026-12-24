@@ -44,6 +44,11 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public static partial void LogMessageProcessingSuperseded(this ILogger logger, object messageId);
 
         [LoggerMessage(
+            Level = LogLevel.Warning,
+            Message = "The message #{MessageId} has faulted and reached neither the retry topic nor the dead letter topic. It will be read again.")]
+        public static partial void LogMessageRedelivery(this ILogger logger, object messageId);
+
+        [LoggerMessage(
             Level = LogLevel.Debug,
             Message = "Fetching has been paused while the messages already taken are processed. The consumer is still polled.")]
         public static partial void LogFetchingPaused(this ILogger logger);
@@ -173,6 +178,11 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             Level = LogLevel.Error,
             Message = "An exception has occurred while producing a retry message - built from the message #{MessageId} - to the '{RetryTopic}' topic.")]
         public static partial void LogRetryProductionFailure(this ILogger logger, Exception exception, object messageId, string retryTopic);
+
+        [LoggerMessage(
+            Level = LogLevel.Error,
+            Message = "An exception has occurred while seeking back to the message #{MessageId}. It will not be read again by this consumer.")]
+        public static partial void LogMessageRedeliveryFailure(this ILogger logger, Exception exception, object messageId);
 
         [LoggerMessage(
             Level = LogLevel.Error,

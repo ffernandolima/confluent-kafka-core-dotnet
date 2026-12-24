@@ -48,6 +48,12 @@ namespace Confluent.Kafka.Core.Hosting.Retry.Internal
             return this;
         }
 
+        public IKafkaRetryConsumerWorkerConfigBuilder WithRedeliverFaultedMessages(bool redeliverFaultedMessages)
+        {
+            AppendAction(config => config.RedeliverFaultedMessages = redeliverFaultedMessages);
+            return this;
+        }
+
         public IKafkaRetryConsumerWorkerConfigBuilder WithEnableIdempotency(bool enableIdempotency)
         {
             AppendAction(config => config.EnableIdempotency = enableIdempotency);
@@ -99,6 +105,12 @@ namespace Confluent.Kafka.Core.Hosting.Retry.Internal
         public IKafkaRetryConsumerWorkerConfigBuilder WithPendingProcessingDelay(TimeSpan pendingProcessingDelay)
         {
             AppendAction(config => config.PendingProcessingDelay = pendingProcessingDelay);
+            return this;
+        }
+
+        public IKafkaRetryConsumerWorkerConfigBuilder WithFaultedMessageRedeliveryDelay(TimeSpan faultedMessageRedeliveryDelay)
+        {
+            AppendAction(config => config.FaultedMessageRedeliveryDelay = faultedMessageRedeliveryDelay);
             return this;
         }
 

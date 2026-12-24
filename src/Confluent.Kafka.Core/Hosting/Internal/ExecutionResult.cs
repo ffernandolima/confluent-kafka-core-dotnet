@@ -5,6 +5,7 @@
         NoAvailableSlots,
         NoAvailableMessages,
         Dispatched,
+        FaultedMessageRedelivery,
         UnhandledException
     }
 }

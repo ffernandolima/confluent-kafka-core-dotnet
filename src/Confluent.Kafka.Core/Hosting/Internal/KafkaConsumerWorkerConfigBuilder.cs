@@ -48,6 +48,12 @@ namespace Confluent.Kafka.Core.Hosting.Internal
             return this;
         }
 
+        public IKafkaConsumerWorkerConfigBuilder WithRedeliverFaultedMessages(bool redeliverFaultedMessages)
+        {
+            AppendAction(config => config.RedeliverFaultedMessages = redeliverFaultedMessages);
+            return this;
+        }
+
         public IKafkaConsumerWorkerConfigBuilder WithEnableIdempotency(bool enableIdempotency)
         {
             AppendAction(config => config.EnableIdempotency = enableIdempotency);
@@ -117,6 +123,12 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public IKafkaConsumerWorkerConfigBuilder WithPendingProcessingDelay(TimeSpan pendingProcessingDelay)
         {
             AppendAction(config => config.PendingProcessingDelay = pendingProcessingDelay);
+            return this;
+        }
+
+        public IKafkaConsumerWorkerConfigBuilder WithFaultedMessageRedeliveryDelay(TimeSpan faultedMessageRedeliveryDelay)
+        {
+            AppendAction(config => config.FaultedMessageRedeliveryDelay = faultedMessageRedeliveryDelay);
             return this;
         }
 

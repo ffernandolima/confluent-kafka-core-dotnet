@@ -13,6 +13,11 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public bool IsCancelledByStop { get; private set; }
 
         /// <summary>
+        /// Set when the faulted message was produced to the retry topic or the dead letter topic.
+        /// </summary>
+        public bool IsForwarded { get; private set; }
+
+        /// <summary>
         /// Set when an earlier message of the same partition is left to be delivered again, which
         /// brings this one back as well.
         /// </summary>
@@ -70,6 +75,11 @@ namespace Confluent.Kafka.Core.Hosting.Internal
         public void SetCancelledByStop()
         {
             IsCancelledByStop = true;
+        }
+
+        public void SetForwarded()
+        {
+            IsForwarded = true;
         }
 
         public void SetSuperseded()
