@@ -284,7 +284,16 @@ namespace Confluent.Kafka.Core.Hosting
 
             BuildOptions();
 
-            _builtWorker = (IKafkaConsumerWorker<TKey, TValue>)Activator.CreateInstance(DefaultConsumerWorkerType, this);
+            try
+            {
+                _builtWorker = (IKafkaConsumerWorker<TKey, TValue>)Activator.CreateInstance(DefaultConsumerWorkerType, this);
+            }
+            catch
+            {
+                DisposeComponents();
+
+                throw;
+            }
 
             return _builtWorker;
         }
@@ -294,6 +303,29 @@ namespace Confluent.Kafka.Core.Hosting
         #region Internal Methods
 
         internal IKafkaConsumerWorkerOptions<TKey, TValue> BuildOptions(Type workerType = null)
+        {
+            try
+            {
+                return BuildOptionsInternal(workerType);
+            }
+            catch
+            {
+                DisposeComponents();
+
+                throw;
+            }
+        }
+
+        // What the builder was given would have belonged to the worker. Nothing else disposes it once the build is rejected.
+        internal void DisposeComponents()
+        {
+            _consumer?.Dispose();
+            _idempotencyHandler?.Dispose();
+            _retryProducer?.Dispose();
+            _deadLetterProducer?.Dispose();
+        }
+
+        private IKafkaConsumerWorkerOptions<TKey, TValue> BuildOptionsInternal(Type workerType)
         {
             WorkerConfig.ValidateAndThrow<KafkaConsumerWorkerConfigException>(
                 new ValidationContext(WorkerConfig, new Dictionary<object, object>

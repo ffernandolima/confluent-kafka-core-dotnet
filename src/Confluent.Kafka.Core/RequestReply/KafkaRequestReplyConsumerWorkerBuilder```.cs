@@ -161,37 +161,48 @@ namespace Confluent.Kafka.Core.RequestReply
                 return _builtWorker;
             }
 
-            if (_consumer is null)
+            try
             {
-                throw new InvalidOperationException("Consumer cannot be null.");
-            }
+                if (_consumer is null)
+                {
+                    throw new InvalidOperationException("Consumer cannot be null.");
+                }
 
-            if (_replyHandler is null)
+                if (_replyHandler is null)
+                {
+                    throw new InvalidOperationException("Reply handler cannot be null.");
+                }
+
+                if (_replier is null)
+                {
+                    throw new InvalidOperationException("Replier cannot be null.");
+                }
+
+                ValidateAndThrow();
+
+                var loggerFactory = LoggerFactory ?? ServiceProvider?.GetService<ILoggerFactory>();
+
+                var logger = loggerFactory.CreateLogger(WorkerConfig.EnableLogging, DefaultConsumerWorkerType);
+
+                _workerBuilder.WithConsumeResultHandler(
+                    new KafkaReplyConsumeResultHandler<TKey, TValue, TReply>(
+                        _replyHandler,
+                        _replier,
+                        logger,
+                        _consumer.Options!.MessageIdHandler));
+
+                var options = _workerBuilder.BuildOptions(DefaultConsumerWorkerType);
+
+                _builtWorker = new KafkaRequestReplyConsumerWorker<TKey, TValue, TReply>(options, _replier);
+            }
+            catch
             {
-                throw new InvalidOperationException("Reply handler cannot be null.");
+                // What the builder was given would have belonged to what it builds. Nothing else disposes it now.
+                _workerBuilder.DisposeComponents();
+                _replier?.Dispose();
+
+                throw;
             }
-
-            if (_replier is null)
-            {
-                throw new InvalidOperationException("Replier cannot be null.");
-            }
-
-            ValidateAndThrow();
-
-            var loggerFactory = LoggerFactory ?? ServiceProvider?.GetService<ILoggerFactory>();
-
-            var logger = loggerFactory.CreateLogger(WorkerConfig.EnableLogging, DefaultConsumerWorkerType);
-
-            _workerBuilder.WithConsumeResultHandler(
-                new KafkaReplyConsumeResultHandler<TKey, TValue, TReply>(
-                    _replyHandler,
-                    _replier,
-                    logger,
-                    _consumer.Options!.MessageIdHandler));
-
-            var options = _workerBuilder.BuildOptions(DefaultConsumerWorkerType);
-
-            _builtWorker = new KafkaRequestReplyConsumerWorker<TKey, TValue, TReply>(options, _replier);
 
             return _builtWorker;
         }

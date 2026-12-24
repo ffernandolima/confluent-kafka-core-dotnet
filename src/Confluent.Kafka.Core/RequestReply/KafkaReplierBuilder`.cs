@@ -145,14 +145,24 @@ namespace Confluent.Kafka.Core.RequestReply
                 return _builtReplier;
             }
 
-            ReplierConfig.ValidateAndThrow<KafkaReplierConfigException>();
-
-            if (_producer is null)
+            try
             {
-                throw new InvalidOperationException("Producer cannot be null.");
-            }
+                ReplierConfig.ValidateAndThrow<KafkaReplierConfigException>();
 
-            _builtReplier = (IKafkaReplier<TReply>)Activator.CreateInstance(DefaultReplierType, this);
+                if (_producer is null)
+                {
+                    throw new InvalidOperationException("Producer cannot be null.");
+                }
+
+                _builtReplier = (IKafkaReplier<TReply>)Activator.CreateInstance(DefaultReplierType, this);
+            }
+            catch
+            {
+                // What the builder was given would have belonged to what it builds. Nothing else disposes it now.
+                _producer?.Dispose();
+
+                throw;
+            }
 
             return _builtReplier;
         }

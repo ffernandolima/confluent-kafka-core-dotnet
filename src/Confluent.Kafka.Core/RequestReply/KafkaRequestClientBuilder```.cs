@@ -163,37 +163,48 @@ namespace Confluent.Kafka.Core.RequestReply
                 return _builtClient;
             }
 
-            ClientConfig.ValidateAndThrow<KafkaRequestClientConfigException>();
-
-            if (_producer is null)
+            try
             {
-                throw new InvalidOperationException("Producer cannot be null.");
-            }
+                ClientConfig.ValidateAndThrow<KafkaRequestClientConfigException>();
 
-            if (_replyConsumer is null)
-            {
-                throw new InvalidOperationException("Reply consumer cannot be null.");
-            }
-
-            _replyConsumer.Options!.ConsumerConfig.ValidateAndThrow<KafkaConsumerConfigException>(
-                new ValidationContext(_replyConsumer.Options!.ConsumerConfig, new Dictionary<object, object>
+                if (_producer is null)
                 {
-                    [KafkaSenderConstants.Sender] = new KafkaSender(this, KafkaSenderType.RequestReply)
+                    throw new InvalidOperationException("Producer cannot be null.");
                 }
+
+                if (_replyConsumer is null)
+                {
+                    throw new InvalidOperationException("Reply consumer cannot be null.");
+                }
+
+                _replyConsumer.Options!.ConsumerConfig.ValidateAndThrow<KafkaConsumerConfigException>(
+                    new ValidationContext(_replyConsumer.Options!.ConsumerConfig, new Dictionary<object, object>
+                    {
+                        [KafkaSenderConstants.Sender] = new KafkaSender(this, KafkaSenderType.RequestReply)
+                    }
 #if NET8_0_OR_GREATER
-                .ToFrozenDictionary()));
+                    .ToFrozenDictionary()));
 #else
-                ));
+                    ));
 #endif
 
-            if (_replyConsumer.Subscription!.Count > 0 || _replyConsumer.Assignment!.Count > 0)
-            {
-                throw new InvalidOperationException("Reply consumer cannot be subscribed or assigned.");
+                if (_replyConsumer.Subscription!.Count > 0 || _replyConsumer.Assignment!.Count > 0)
+                {
+                    throw new InvalidOperationException("Reply consumer cannot be subscribed or assigned.");
+                }
+
+                LoggerFactory ??= ServiceProvider?.GetService<ILoggerFactory>();
+
+                _builtClient = (IKafkaRequestClient<TKey, TValue, TReply>)Activator.CreateInstance(DefaultClientType, this);
             }
+            catch
+            {
+                // What the builder was given would have belonged to what it builds. Nothing else disposes it now.
+                _producer?.Dispose();
+                _replyConsumer?.Dispose();
 
-            LoggerFactory ??= ServiceProvider?.GetService<ILoggerFactory>();
-
-            _builtClient = (IKafkaRequestClient<TKey, TValue, TReply>)Activator.CreateInstance(DefaultClientType, this);
+                throw;
+            }
 
             return _builtClient;
         }

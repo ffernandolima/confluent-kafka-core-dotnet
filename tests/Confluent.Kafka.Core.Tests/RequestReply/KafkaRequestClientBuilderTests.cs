@@ -159,20 +159,15 @@ namespace Confluent.Kafka.Core.Tests.RequestReply
                         .WithEnableLogging(false)))
                 .WithClientConfiguration(client => client.WithReplyTopic(ReplyTopic));
 
-            // Act & Assert
-            try
-            {
-                var exception = Assert.Throws<KafkaConsumerConfigException>(builder.Build);
+            // Act
+            var exception = Assert.Throws<KafkaConsumerConfigException>(builder.Build);
 
-                Assert.Contains(exception.Results, result => result.MemberNames.Contains(nameof(KafkaConsumerConfig.EnableAutoCommit)));
-            }
-            finally
-            {
-                // The builder rejected the consumer it had built in place, so nothing else disposes it.
-                var options = ((IOptionsConverter<KafkaRequestClientOptions<string, string, string>>)builder).ToOptions();
+            // Assert
+            Assert.Contains(exception.Results, result => result.MemberNames.Contains(nameof(KafkaConsumerConfig.EnableAutoCommit)));
 
-                options.ReplyConsumer.Dispose();
-            }
+            var options = ((IOptionsConverter<KafkaRequestClientOptions<string, string, string>>)builder).ToOptions();
+
+            Assert.Throws<ObjectDisposedException>(() => options.ReplyConsumer.Subscription);
         }
 
         [Fact]

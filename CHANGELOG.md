@@ -147,6 +147,12 @@ first delivery.
   passed when it is stopped during the wait. The message stays on the retry topic and is read again.
 - A message that was still waiting for a processing slot when the worker stopped is no longer sent to
   the retry topic or the dead letter topic.
+- A builder whose `Build` is rejected disposes the components it was given: the consumer, the
+  producers and the idempotency handler of a worker or a retry worker, the producer and the reply
+  consumer of a request client, the producer of a replier, the consumer and the replier of a
+  request-reply worker, and the dead letter producer of a consumer. They used to stay open, because
+  only the built object disposes them. An instance given to a builder whose `Build` threw can no
+  longer be reused.
 
 ## 2.1.0
 

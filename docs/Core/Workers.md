@@ -162,6 +162,8 @@ Some configurations should be pointed out as they enable custom behaviors:
 
 Building the worker fails with a `KafkaConsumerWorkerConfigException` when a flag is on and the part it needs is missing: `EnableIdempotency` without an idempotency handler, `EnableRetryOnFailure` without a retry handler, `EnableRetryTopic` without a retry producer, `EnableDeadLetterTopic` without a dead letter producer, or `EnableMessageOrderGuarantee` without a key handler.
 
+A worker owns the consumer, the producers and the idempotency handler it is given, and disposes them when it is disposed. When building the worker is rejected, the builder disposes them, since no worker exists to do it. Do not reuse an instance given to a builder whose `Build` threw.
+
 `RetryTopicExceptionTypeFilters` lists the exceptions that stay away from the retry topic:
 
 - A listed type is excluded. Every other exception is retried, as long as `RetryTopicExceptionFilter` accepts it.

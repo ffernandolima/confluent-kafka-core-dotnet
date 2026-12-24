@@ -358,101 +358,114 @@ namespace Confluent.Kafka.Core.Consumer
                 return _builtConsumer;
             }
 
-            ConsumerConfig.ValidateAndThrow<KafkaConsumerConfigException>(
-                new ValidationContext(ConsumerConfig, new Dictionary<object, object>
-                {
-                    [KafkaSenderConstants.Sender] = new KafkaSender(this, KafkaSenderType.Consumer),
-                    [KafkaProducerConstants.DeadLetterProducer] = _deadLetterProducer,
-                    [KafkaRetryConstants.RetryHandler] = _retryHandler
-                }
+            try
+            {
+                ConsumerConfig.ValidateAndThrow<KafkaConsumerConfigException>(
+                    new ValidationContext(ConsumerConfig, new Dictionary<object, object>
+                    {
+                        [KafkaSenderConstants.Sender] = new KafkaSender(this, KafkaSenderType.Consumer),
+                        [KafkaProducerConstants.DeadLetterProducer] = _deadLetterProducer,
+                        [KafkaRetryConstants.RetryHandler] = _retryHandler
+                    }
 #if NET8_0_OR_GREATER
-                .ToFrozenDictionary()));
+                    .ToFrozenDictionary()));
 #else
-                ));
+                    ));
 #endif
-            LoggerFactory ??= ServiceProvider?.GetService<ILoggerFactory>();
+                LoggerFactory ??= ServiceProvider?.GetService<ILoggerFactory>();
 
-            if (KeyDeserializer is null)
-            {
-                var keyDeserializer = KafkaSerialization.TryGetDeserializer<TKey>();
-
-                if (keyDeserializer is not null)
+                if (KeyDeserializer is null)
                 {
-                    SetKeyDeserializer(keyDeserializer);
+                    var keyDeserializer = KafkaSerialization.TryGetDeserializer<TKey>();
+
+                    if (keyDeserializer is not null)
+                    {
+                        SetKeyDeserializer(keyDeserializer);
+                    }
+                }
+
+                if (ValueDeserializer is null)
+                {
+                    var valueDeserializer = KafkaSerialization.TryGetDeserializer<TValue>();
+
+                    if (valueDeserializer is not null)
+                    {
+                        SetValueDeserializer(valueDeserializer);
+                    }
+                }
+
+                _handlerFactory ??= KafkaConsumerHandlerFactory.Instance.GetOrCreateHandlerFactory<TKey, TValue>(
+                    ServiceProvider,
+                    Configuration,
+                    LoggerFactory,
+                    builder => builder.WithEnableLogging(ConsumerConfig.EnableLogging),
+                    _consumerKey);
+
+                if (StatisticsHandler is null)
+                {
+                    AttachStatisticsHandler(_handlerFactory.CreateStatisticsHandler());
+                }
+
+                if (ErrorHandler is null)
+                {
+                    AttachErrorHandler(_handlerFactory.CreateErrorHandler());
+                }
+
+                if (LogHandler is null)
+                {
+                    AttachLogHandler(_handlerFactory.CreateLogHandler());
+                }
+
+                if (PartitionsAssignedHandler is null)
+                {
+                    AttachPartitionsAssignedHandler(_handlerFactory.CreatePartitionsAssignedHandler());
+                }
+
+                if (PartitionsRevokedHandler is null)
+                {
+                    AttachPartitionsRevokedHandler(_handlerFactory.CreatePartitionsRevokedHandler());
+                }
+
+                if (PartitionsLostHandler is null)
+                {
+                    AttachPartitionsLostHandler(_handlerFactory.CreatePartitionsLostHandler());
+                }
+
+                if (OffsetsCommittedHandler is null)
+                {
+                    AttachOffsetsCommittedHandler(_handlerFactory.CreateOffsetsCommittedHandler());
+                }
+
+                _messageIdHandler ??= _handlerFactory.CreateMessageIdHandler();
+
+                _interceptors ??= [];
+
+                _diagnosticsManager = KafkaDiagnosticsManagerFactory.Instance.GetOrCreateDiagnosticsManager(
+                    ServiceProvider,
+                    ConsumerConfig.EnableDiagnostics,
+                    configureOptions: null);
+
+                _builtConsumer = (IKafkaConsumer<TKey, TValue>)Activator.CreateInstance(DefaultConsumerType, this);
+
+                if (ConsumerConfig.HasTopicSubscriptions())
+                {
+                    _builtConsumer.Subscribe(ConsumerConfig.TopicSubscriptions);
+                }
+
+                if (ConsumerConfig.HasPartitionAssignments())
+                {
+                    _builtConsumer.Assign(ConsumerConfig.PartitionAssignments);
                 }
             }
-
-            if (ValueDeserializer is null)
+            catch
             {
-                var valueDeserializer = KafkaSerialization.TryGetDeserializer<TValue>();
+                // What the builder was given would have belonged to the consumer. Nothing else disposes it now.
+                _builtConsumer?.Dispose();
+                _builtConsumer = null;
 
-                if (valueDeserializer is not null)
-                {
-                    SetValueDeserializer(valueDeserializer);
-                }
-            }
+                _deadLetterProducer?.Dispose();
 
-            _handlerFactory ??= KafkaConsumerHandlerFactory.Instance.GetOrCreateHandlerFactory<TKey, TValue>(
-                ServiceProvider,
-                Configuration,
-                LoggerFactory,
-                builder => builder.WithEnableLogging(ConsumerConfig.EnableLogging),
-                _consumerKey);
-
-            if (StatisticsHandler is null)
-            {
-                AttachStatisticsHandler(_handlerFactory.CreateStatisticsHandler());
-            }
-
-            if (ErrorHandler is null)
-            {
-                AttachErrorHandler(_handlerFactory.CreateErrorHandler());
-            }
-
-            if (LogHandler is null)
-            {
-                AttachLogHandler(_handlerFactory.CreateLogHandler());
-            }
-
-            if (PartitionsAssignedHandler is null)
-            {
-                AttachPartitionsAssignedHandler(_handlerFactory.CreatePartitionsAssignedHandler());
-            }
-
-            if (PartitionsRevokedHandler is null)
-            {
-                AttachPartitionsRevokedHandler(_handlerFactory.CreatePartitionsRevokedHandler());
-            }
-
-            if (PartitionsLostHandler is null)
-            {
-                AttachPartitionsLostHandler(_handlerFactory.CreatePartitionsLostHandler());
-            }
-
-            if (OffsetsCommittedHandler is null)
-            {
-                AttachOffsetsCommittedHandler(_handlerFactory.CreateOffsetsCommittedHandler());
-            }
-
-            _messageIdHandler ??= _handlerFactory.CreateMessageIdHandler();
-
-            _interceptors ??= [];
-
-            _diagnosticsManager = KafkaDiagnosticsManagerFactory.Instance.GetOrCreateDiagnosticsManager(
-                ServiceProvider,
-                ConsumerConfig.EnableDiagnostics,
-                configureOptions: null);
-
-            _builtConsumer = (IKafkaConsumer<TKey, TValue>)Activator.CreateInstance(DefaultConsumerType, this);
-
-            if (ConsumerConfig.HasTopicSubscriptions())
-            {
-                _builtConsumer.Subscribe(ConsumerConfig.TopicSubscriptions);
-            }
-
-            if (ConsumerConfig.HasPartitionAssignments())
-            {
-                _builtConsumer.Assign(ConsumerConfig.PartitionAssignments);
+                throw;
             }
 
             return _builtConsumer;

@@ -216,50 +216,63 @@ namespace Confluent.Kafka.Core.Hosting.Retry
                 return _builtWorker;
             }
 
-            WorkerConfig.ValidateAndThrow<KafkaRetryConsumerWorkerConfigException>(
-                new ValidationContext(WorkerConfig, new Dictionary<object, object>
-                {
-                    [KafkaConsumerConstants.ConsumerConfig] = _consumer?.Options?.ConsumerConfig,
-                    [KafkaIdempotencyConstants.IdempotencyHandler] = _idempotencyHandler,
-                    [KafkaProducerConstants.DeadLetterProducer] = _deadLetterProducer,
-                    [KafkaRetryConstants.RetryHandler] = _retryHandler
-                }
+            try
+            {
+                WorkerConfig.ValidateAndThrow<KafkaRetryConsumerWorkerConfigException>(
+                    new ValidationContext(WorkerConfig, new Dictionary<object, object>
+                    {
+                        [KafkaConsumerConstants.ConsumerConfig] = _consumer?.Options?.ConsumerConfig,
+                        [KafkaIdempotencyConstants.IdempotencyHandler] = _idempotencyHandler,
+                        [KafkaProducerConstants.DeadLetterProducer] = _deadLetterProducer,
+                        [KafkaRetryConstants.RetryHandler] = _retryHandler
+                    }
 #if NET8_0_OR_GREATER
-                .ToFrozenDictionary()));
+                    .ToFrozenDictionary()));
 #else
-                ));
+                    ));
 #endif
 
-            if (_consumer is null)
-            {
-                throw new InvalidOperationException("Consumer cannot be null.");
-            }
-
-            if (_sourceProducer is null)
-            {
-                throw new InvalidOperationException("Source Producer cannot be null.");
-            }
-
-            _consumer.Options!.ConsumerConfig.ValidateAndThrow<KafkaConsumerConfigException>(
-                new ValidationContext(_consumer.Options!.ConsumerConfig, new Dictionary<object, object>
+                if (_consumer is null)
                 {
-                    [KafkaSenderConstants.Sender] = new KafkaSender(this, KafkaSenderType.Hosting)
+                    throw new InvalidOperationException("Consumer cannot be null.");
                 }
+
+                if (_sourceProducer is null)
+                {
+                    throw new InvalidOperationException("Source Producer cannot be null.");
+                }
+
+                _consumer.Options!.ConsumerConfig.ValidateAndThrow<KafkaConsumerConfigException>(
+                    new ValidationContext(_consumer.Options!.ConsumerConfig, new Dictionary<object, object>
+                    {
+                        [KafkaSenderConstants.Sender] = new KafkaSender(this, KafkaSenderType.Hosting)
+                    }
 #if NET8_0_OR_GREATER
-                .ToFrozenDictionary()));
+                    .ToFrozenDictionary()));
 #else
-                ));
+                    ));
 #endif
-            ValidateSerializersAndThrow();
+                ValidateSerializersAndThrow();
 
-            LoggerFactory ??= ServiceProvider?.GetService<ILoggerFactory>();
+                LoggerFactory ??= ServiceProvider?.GetService<ILoggerFactory>();
 
-            _diagnosticsManager = KafkaDiagnosticsManagerFactory.Instance.GetOrCreateDiagnosticsManager(
-                ServiceProvider,
-                WorkerConfig.EnableDiagnostics,
-                configureOptions: null);
+                _diagnosticsManager = KafkaDiagnosticsManagerFactory.Instance.GetOrCreateDiagnosticsManager(
+                    ServiceProvider,
+                    WorkerConfig.EnableDiagnostics,
+                    configureOptions: null);
 
-            _builtWorker = (IKafkaRetryConsumerWorker)Activator.CreateInstance(DefaultConsumerWorkerType, this);
+                _builtWorker = (IKafkaRetryConsumerWorker)Activator.CreateInstance(DefaultConsumerWorkerType, this);
+            }
+            catch
+            {
+                // What the builder was given would have belonged to what it builds. Nothing else disposes it now.
+                _consumer?.Dispose();
+                _idempotencyHandler?.Dispose();
+                _deadLetterProducer?.Dispose();
+                _sourceProducer?.Dispose();
+
+                throw;
+            }
 
             return _builtWorker;
         }

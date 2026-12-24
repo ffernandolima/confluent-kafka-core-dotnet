@@ -176,7 +176,9 @@ public sealed class ReplyHandler : IKafkaReplyHandler<Null, string, string>
 ```
 
 A `BackgroundService` is added and started with the host, as for any other worker. The worker owns
-the replier and disposes it, and the replier owns its producer.
+the replier and disposes it, and the replier owns its producer. The client owns its producer and its
+reply consumer in the same way. A builder whose `Build` is rejected disposes what it was given,
+since nothing was built to do it.
 
 A message on the request topic that carries no reply headers is handled like any other message and
 gets no reply.
