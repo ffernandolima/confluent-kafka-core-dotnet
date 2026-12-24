@@ -4,6 +4,79 @@
 
 ### Added
 
+- `RedeliverFaultedMessages` on the worker and the retry worker, off by default, with
+  `WithRedeliverFaultedMessages`. A faulted message that reached neither the retry topic nor the dead
+  letter topic is read again: the worker seeks its partition back to it, and neither the message nor
+  the later messages of the partition are committed until it is processed. This also covers a retry
+  or dead letter message that could not be produced. `FaultedMessageRedeliveryDelay`, 5 seconds by
+  default, is the wait before the worker fetches again. The setting cannot be combined with
+  `CommitFaultedMessages`, and a request-reply worker refuses it.
+
+### Changed
+
+- A message whose processing is cancelled because the worker is stopping is no longer handled as a
+  failure. It is left uncommitted, whatever `CommitFaultedMessages` says, and it reaches neither the
+  retry topic, the dead letter topic nor the error handler, so it is delivered again when a worker
+  starts. The later messages of its partition that were already dispatched are not committed either.
+  A request-reply worker sends no error reply for such a request. Processing cancelled for another
+  reason is still a failure.
+- `IKafkaConsumerWorkerConfig`, `IKafkaConsumerWorkerConfigBuilder`, `IKafkaRetryConsumerWorkerConfig`
+  and `IKafkaRetryConsumerWorkerConfigBuilder` gained the members of the redelivery settings. Code
+  that implements one of these interfaces has to add them.
+- `IKafkaProducerBuilder<TKey, TValue>.Build()` and `IKafkaConsumerBuilder<TKey, TValue>.Build()` return
+  `IKafkaProducer<TKey, TValue>` and `IKafkaConsumer<TKey, TValue>` on every target. On `netstandard2.0`
+  and `netstandard2.1` they were declared to return `IProducer<TKey, TValue>` and
+  `IConsumer<TKey, TValue>`, so a library compiled against those targets failed with a
+  `MissingMethodException` when it ran on .NET 8 or later, where the method had another signature.
+  Nothing changes on `net8.0` and later. Code compiled against the .NET Standard targets has to be
+  compiled again, and it no longer needs the cast.
+- Each target references the `Microsoft.Extensions` packages of its own runtime line: 8.0.x on
+  `netstandard2.0`, `netstandard2.1` and `net8.0`, 9.0.x on `net9.0` and 10.0.x on `net10.0`. Every
+  target used to reference 10.0.11, which moved an application on .NET 8 or .NET 9 to the 10.x
+  packages. An application that relied on the 10.x versions arriving through Kafka Core has to
+  reference them itself. `System.Text.Json` stays at 10.0.16 on every target.
+- `Confluent.Kafka.Core` references `System.Diagnostics.DiagnosticSource` 9.0.23 on the targets
+  below .NET 9, for the tracing and metrics APIs it uses. The package used to arrive through
+  `Microsoft.Extensions` 10.
+- Packages are published when a GitHub release is published, and no longer by every push to `main`.
+  The `build-and-publish` workflow checks that the release tag is `v` followed by the package
+  version, runs the tests and then pushes the packages, in a `nuget` environment that can require an
+  approval. The README describes the steps.
+- `global.json` selects the .NET 10 SDK, and the images of `docker-compose.yml` are pinned to the
+  versions the tests were verified against: Kafka and Schema Registry 8.0.0, Redis 8.0.2 and Control
+  Center 7.9.1.
+- The build validates each package against its last release and its targets against one another
+  (`EnablePackageValidation`, baseline 2.1.0). A breaking change to the public API now fails the
+  build unless it is recorded in the `CompatibilitySuppressions.xml` of the project. The intended
+  changes since 2.1.0 are recorded there.
+
+### Fixed
+
+- A consumer with `EnableRetryOnFailure` no longer reads the next record when an interceptor throws.
+  With `EnableInterceptorExceptionPropagation` on, the exception was retried by reading again, so the
+  record the interceptor rejected was skipped.
+- A worker keeps its consumer in the group while every processing slot is busy. It used not to poll
+  until a slot was free, so a handler that ran longer than `max.poll.interval.ms` had its consumer
+  removed from the group: the offset of the message could no longer be committed and the message was
+  delivered again. The worker now pauses its partitions and keeps polling, also while it waits for
+  the messages in flight at shutdown.
+- The retry worker no longer sends a message back to its source topic before `RetryTopicDelay` has
+  passed when it is stopped during the wait. The message stays on the retry topic and is read again.
+- A message that was still waiting for a processing slot when the worker stopped is no longer sent to
+  the retry topic or the dead letter topic.
+- A builder whose `Build` is rejected disposes the components it was given: the consumer, the
+  producers and the idempotency handler of a worker or a retry worker, the producer and the reply
+  consumer of a request client, the producer of a replier, the consumer and the replier of a
+  request-reply worker, and the dead letter producer of a consumer. They used to stay open, because
+  only the built object disposes them. An instance given to a builder whose `Build` threw can no
+  longer be reused.
+- The links of the README work on nuget.org. They were relative to the repository, and the README is
+  also the page of each package there.
+
+## 2.2.0
+
+### Added
+
 - **Request-reply.** Send a request and wait for its answer. See
   [docs/RequestReply](docs/RequestReply/RequestReply.md), which leads with when not to use it.
 - `IKafkaRequestClient<TKey, TValue, TReply>`, built with `KafkaRequestClientBuilder` or registered with
@@ -43,13 +116,6 @@ first delivery.
   from `IConfiguration`. An implementation of that interface outside this library has to add the method.
 - Every package now carries the repository README, and a `.snupkg` symbol package is built next to it.
   The symbols point at the exact commit through Source Link, so a debugger can step into the library.
-- `RedeliverFaultedMessages` on the worker and the retry worker, off by default, with
-  `WithRedeliverFaultedMessages`. A faulted message that reached neither the retry topic nor the dead
-  letter topic is read again: the worker seeks its partition back to it, and neither the message nor
-  the later messages of the partition are committed until it is processed. This also covers a retry
-  or dead letter message that could not be produced. `FaultedMessageRedeliveryDelay`, 5 seconds by
-  default, is the wait before the worker fetches again. The setting cannot be combined with
-  `CommitFaultedMessages`, and a request-reply worker refuses it.
 
 ### Changed
 
@@ -82,41 +148,6 @@ first delivery.
   `KafkaRequestClientConfigException`, `KafkaReplierConfigException`, `TopicPartitionException`,
   `AsyncLockOptionsException`, `PollyRetryHandlerOptionsException` and
   `RedisIdempotencyHandlerOptionsException`. `Results` is unchanged.
-- A message whose processing is cancelled because the worker is stopping is no longer handled as a
-  failure. It is left uncommitted, whatever `CommitFaultedMessages` says, and it reaches neither the
-  retry topic, the dead letter topic nor the error handler, so it is delivered again when a worker
-  starts. The later messages of its partition that were already dispatched are not committed either.
-  A request-reply worker sends no error reply for such a request. Processing cancelled for another
-  reason is still a failure.
-- `IKafkaConsumerWorkerConfig`, `IKafkaConsumerWorkerConfigBuilder`, `IKafkaRetryConsumerWorkerConfig`
-  and `IKafkaRetryConsumerWorkerConfigBuilder` gained the members of the redelivery settings. Code
-  that implements one of these interfaces has to add them.
-- `IKafkaProducerBuilder<TKey, TValue>.Build()` and `IKafkaConsumerBuilder<TKey, TValue>.Build()` return
-  `IKafkaProducer<TKey, TValue>` and `IKafkaConsumer<TKey, TValue>` on every target. On `netstandard2.0`
-  and `netstandard2.1` they were declared to return `IProducer<TKey, TValue>` and
-  `IConsumer<TKey, TValue>`, so a library compiled against those targets failed with a
-  `MissingMethodException` when it ran on .NET 8 or later, where the method had another signature.
-  Nothing changes on `net8.0` and later. Code compiled against the .NET Standard targets has to be
-  compiled again, and it no longer needs the cast.
-- Each target references the `Microsoft.Extensions` packages of its own runtime line: 8.0.x on
-  `netstandard2.0`, `netstandard2.1` and `net8.0`, 9.0.x on `net9.0` and 10.0.x on `net10.0`. Every
-  target used to reference 10.0.11, which moved an application on .NET 8 or .NET 9 to the 10.x
-  packages. An application that relied on the 10.x versions arriving through Kafka Core has to
-  reference them itself. `System.Text.Json` stays at 10.0.16 on every target.
-- `Confluent.Kafka.Core` references `System.Diagnostics.DiagnosticSource` 9.0.23 on the targets
-  below .NET 9, for the tracing and metrics APIs it uses. The package used to arrive through
-  `Microsoft.Extensions` 10.
-- Packages are published when a GitHub release is published, and no longer by every push to `main`.
-  The `build-and-publish` workflow checks that the release tag is `v` followed by the package
-  version, runs the tests and then pushes the packages, in a `nuget` environment that can require an
-  approval. The README describes the steps.
-- `global.json` selects the .NET 10 SDK, and the images of `docker-compose.yml` are pinned to the
-  versions the tests were verified against: Kafka and Schema Registry 8.0.0, Redis 8.0.2 and Control
-  Center 7.9.1.
-- The build validates each package against its last release and its targets against one another
-  (`EnablePackageValidation`, baseline 2.1.0). A breaking change to the public API now fails the
-  build unless it is recorded in the `CompatibilitySuppressions.xml` of the project. The intended
-  changes since 2.1.0 are recorded there.
 
 ### Fixed
 
@@ -161,26 +192,6 @@ first delivery.
 - A negative `RetryCount` is rejected on `KafkaRetryConsumerWorkerConfig`.
 - A `DefaultBatchSize` of zero or less is rejected on `KafkaConsumerConfig`. It used to pass validation
   and make `ConsumeBatch()` throw.
-- A consumer with `EnableRetryOnFailure` no longer reads the next record when an interceptor throws.
-  With `EnableInterceptorExceptionPropagation` on, the exception was retried by reading again, so the
-  record the interceptor rejected was skipped.
-- A worker keeps its consumer in the group while every processing slot is busy. It used not to poll
-  until a slot was free, so a handler that ran longer than `max.poll.interval.ms` had its consumer
-  removed from the group: the offset of the message could no longer be committed and the message was
-  delivered again. The worker now pauses its partitions and keeps polling, also while it waits for
-  the messages in flight at shutdown.
-- The retry worker no longer sends a message back to its source topic before `RetryTopicDelay` has
-  passed when it is stopped during the wait. The message stays on the retry topic and is read again.
-- A message that was still waiting for a processing slot when the worker stopped is no longer sent to
-  the retry topic or the dead letter topic.
-- A builder whose `Build` is rejected disposes the components it was given: the consumer, the
-  producers and the idempotency handler of a worker or a retry worker, the producer and the reply
-  consumer of a request client, the producer of a replier, the consumer and the replier of a
-  request-reply worker, and the dead letter producer of a consumer. They used to stay open, because
-  only the built object disposes them. An instance given to a builder whose `Build` threw can no
-  longer be reused.
-- The links of the README work on nuget.org. They were relative to the repository, and the README is
-  also the page of each package there.
 
 ## 2.1.0
 
