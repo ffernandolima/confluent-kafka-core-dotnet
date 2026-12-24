@@ -113,6 +113,10 @@ first delivery.
 - `global.json` selects the .NET 10 SDK, and the images of `docker-compose.yml` are pinned to the
   versions the tests were verified against: Kafka and Schema Registry 8.0.0, Redis 8.0.2 and Control
   Center 7.9.1.
+- The build validates each package against its last release and its targets against one another
+  (`EnablePackageValidation`, baseline 2.1.0). A breaking change to the public API now fails the
+  build unless it is recorded in the `CompatibilitySuppressions.xml` of the project. The intended
+  changes since 2.1.0 are recorded there.
 
 ### Fixed
 

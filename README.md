@@ -126,6 +126,17 @@ The `build-and-publish` workflow publishes the packages when a GitHub release is
 1. A pull request of its own sets `<Version>` in `src/Directory.Build.props` and turns the `Unreleased` heading of `CHANGELOG.md` into that version.
 2. Once it is merged, publish a GitHub release on `main` with the tag `v` followed by the version, such as `v2.3.0`.
 3. The workflow checks the tag against the version, runs the tests, and pushes the packages and their symbol packages to NuGet. When the `nuget` environment of the repository has required reviewers, the push waits for their approval.
+4. Once the packages are on NuGet, the next pull request sets `PackageValidationBaselineVersion` in `src/Directory.Build.props` to the released version and regenerates the `CompatibilitySuppressions.xml` files, so the next release is compared with this one.
+
+### Package Validation :mag:
+
+Every build compares the public API of each package with its last release, and the targets of a package with one another. A breaking change fails the build with a `CP` error. When the change is intended, record it and commit the result:
+
+```bash
+dotnet build --configuration Release --no-incremental -p:ApiCompatGenerateSuppressionFile=true
+```
+
+Two differences between targets are permanent, because they follow the libraries underneath. The JSON Schema Registry serializer builder takes the schema generator settings of NJsonSchema, which differ between .NET Standard and .NET 8, and the Redis options builder has `WithSslClientAuthenticationOptions` only where StackExchange.Redis has the option.
 
 ## Authors :man_technologist:
 
