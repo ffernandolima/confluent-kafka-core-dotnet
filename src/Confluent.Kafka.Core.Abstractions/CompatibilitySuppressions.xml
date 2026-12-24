@@ -31,34 +31,6 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaReplier``1(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaReplierBuilder{``0}},System.Object)</Target>
-    <Left>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestClient``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestClientBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestReplyConsumerWorker``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestReplyConsumerWorkerBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.Hosting.IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee(System.Boolean)</Target>
-    <Left>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
     <Target>M:Confluent.Kafka.Core.Hosting.IKafkaConsumerWorkerConfigBuilder.WithFaultedMessageRedeliveryDelay(System.TimeSpan)</Target>
     <Left>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Left>
     <Right>lib/net10.0/Confluent.Kafka.Core.Abstractions.dll</Right>
@@ -115,34 +87,6 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaReplier``1(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaReplierBuilder{``0}},System.Object)</Target>
-    <Left>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestClient``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestClientBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestReplyConsumerWorker``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestReplyConsumerWorkerBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.Hosting.IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee(System.Boolean)</Target>
-    <Left>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
     <Target>M:Confluent.Kafka.Core.Hosting.IKafkaConsumerWorkerConfigBuilder.WithFaultedMessageRedeliveryDelay(System.TimeSpan)</Target>
     <Left>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Left>
     <Right>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Right>
@@ -195,34 +139,6 @@
     <Target>P:Confluent.Kafka.Core.Hosting.Retry.IKafkaRetryConsumerWorkerConfig.RedeliverFaultedMessages</Target>
     <Left>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Left>
     <Right>lib/net8.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaReplier``1(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaReplierBuilder{``0}},System.Object)</Target>
-    <Left>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestClient``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestClientBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestReplyConsumerWorker``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestReplyConsumerWorkerBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.Hosting.IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee(System.Boolean)</Target>
-    <Left>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/net9.0/Confluent.Kafka.Core.Abstractions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
   <Suppression>
@@ -284,34 +200,6 @@
   <Suppression>
     <DiagnosticId>CP0006</DiagnosticId>
     <Target>M:Confluent.Kafka.Core.Consumer.IKafkaConsumerBuilder`2.Build</Target>
-    <Left>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaReplier``1(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaReplierBuilder{``0}},System.Object)</Target>
-    <Left>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestClient``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestClientBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestReplyConsumerWorker``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestReplyConsumerWorkerBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.Hosting.IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee(System.Boolean)</Target>
     <Left>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Left>
     <Right>lib/netstandard2.0/Confluent.Kafka.Core.Abstractions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -382,34 +270,6 @@
   <Suppression>
     <DiagnosticId>CP0006</DiagnosticId>
     <Target>M:Confluent.Kafka.Core.Consumer.IKafkaConsumerBuilder`2.Build</Target>
-    <Left>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaReplier``1(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaReplierBuilder{``0}},System.Object)</Target>
-    <Left>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestClient``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestClientBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.DependencyInjection.IKafkaBuilder.AddKafkaRequestReplyConsumerWorker``3(System.Action{System.IServiceProvider,Confluent.Kafka.Core.RequestReply.IKafkaRequestReplyConsumerWorkerBuilder{``0,``1,``2}},System.Object)</Target>
-    <Left>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Left>
-    <Right>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Right>
-    <IsBaselineSuppression>true</IsBaselineSuppression>
-  </Suppression>
-  <Suppression>
-    <DiagnosticId>CP0006</DiagnosticId>
-    <Target>M:Confluent.Kafka.Core.Hosting.IKafkaConsumerWorkerConfigBuilder.WithEnableMessageOrderGuarantee(System.Boolean)</Target>
     <Left>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Left>
     <Right>lib/netstandard2.1/Confluent.Kafka.Core.Abstractions.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

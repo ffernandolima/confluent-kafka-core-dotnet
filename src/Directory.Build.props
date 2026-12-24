@@ -31,7 +31,7 @@
          A breaking change fails the build until it is undone or recorded in the CompatibilitySuppressions.xml of the project. -->
     <PropertyGroup Label="PackageValidation">
         <EnablePackageValidation>true</EnablePackageValidation>
-        <PackageValidationBaselineVersion>2.1.0</PackageValidationBaselineVersion>
+        <PackageValidationBaselineVersion>2.2.0</PackageValidationBaselineVersion>
     </PropertyGroup>
 
     <PropertyGroup Label="ContinuousIntegration" Condition="'$(GITHUB_ACTIONS)' == 'true'">
