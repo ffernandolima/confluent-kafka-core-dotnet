@@ -175,6 +175,8 @@ first delivery.
   request-reply worker, and the dead letter producer of a consumer. They used to stay open, because
   only the built object disposes them. An instance given to a builder whose `Build` threw can no
   longer be reused.
+- The links of the README work on nuget.org. They were relative to the repository, and the README is
+  also the page of each package there.
 
 ## 2.1.0
 

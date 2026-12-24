@@ -11,11 +11,11 @@
 - **:globe_with_meridians: Advanced Distributed Tracing**: Gain visibility into your application's flow across services for better observability.
 - **:dna: Interception and Mutation**: Modify messages in transit with precision, tailoring behaviors as needed.
 - **:package: Efficient Batching**: Optimize message processing with intelligent batching strategies.
-- **:envelope_with_arrow: Dead Letter Topic (DLT) Implementation**: Handle message failures gracefully, ensuring no data is lost. See [Retry and Dead Letter Topics](/docs/Core/RetryAndDeadLetter.md).
+- **:envelope_with_arrow: Dead Letter Topic (DLT) Implementation**: Route the messages that could not be processed to a dead letter topic, where they can be inspected or handled later. See [Retry and Dead Letter Topics](/docs/Core/RetryAndDeadLetter.md).
 - **:repeat: Non-Blocking Retry Topic Implementation**: Effortlessly manage message retries without blocking the processing pipeline, ensuring that your application maintains high throughput and responsiveness. See [Retry and Dead Letter Topics](/docs/Core/RetryAndDeadLetter.md).
 - **:repeat: Customizable Blocking Retry Pattern**: Tailor your retry logic with precision, choosing from various blocking strategies that fit your specific use cases while ensuring reliable message processing. Choose from Immediate, Regular, Exponential, and more.
-- **:stop_sign: Graceful Shutdown**: Safely terminate processes without losing in-flight messages.
-- **:recycle: Idempotent Consumer Pattern**: Guarantee that message processing is safe and repeatable, preventing duplicate actions.
+- **:stop_sign: Graceful Shutdown**: When the host stops, a worker waits for the messages it is processing. A message the stop cancelled is left uncommitted, so it is delivered again. See [Workers](/docs/Core/Workers.md).
+- **:recycle: Idempotent Consumer Pattern**: Skip a message whose id was already seen, with Redis as the store. What the check covers, and what it does not, is described in [Idempotency](/docs/Idempotency/RedisIdempotency.md).
 - **:left_right_arrow: Request-Reply**: Send a request and await its answer, for the times a caller genuinely cannot continue without it.
 - **:outbox_tray: Support for Multiple Serializers**: Easily switch between various serialization formats based on your requirements.
 - **:scroll: Schema Registry Support**: Seamlessly integrate with schema registries for better data governance.

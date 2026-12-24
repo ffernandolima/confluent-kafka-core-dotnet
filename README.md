@@ -63,15 +63,15 @@ public sealed class PrintHandler : IConsumeResultHandler<Null, string>
 }
 ```
 
-The [Usage](/docs/Usage.md) pages explain each part: [Producers/Consumers](/docs/Core/PubSub.md), [Workers](/docs/Core/Workers.md) and the rest.
+The [Usage](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/docs/Usage.md) pages explain each part: [Producers/Consumers](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/docs/Core/PubSub.md), [Workers](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/docs/Core/Workers.md) and the rest.
 
 ## Documentation :open_book:
 
-- [Packages](/docs/Packages.md)
-- [Features](/docs/Features.md)
-- [Installation](/docs/Installation.md)
-- [Usage](/docs/Usage.md)
-- [Changelog](/CHANGELOG.md)
+- [Packages](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/docs/Packages.md)
+- [Features](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/docs/Features.md)
+- [Installation](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/docs/Installation.md)
+- [Usage](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/docs/Usage.md)
+- [Changelog](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/CHANGELOG.md)
 
 ## Contributing :handshake:
 
@@ -135,7 +135,7 @@ We are available through [Issues](https://github.com/ffernandolima/confluent-kaf
 
 ## License :page_facing_up:
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](https://github.com/ffernandolima/confluent-kafka-core-dotnet/blob/main/LICENSE) file for details.
 
 ## Donate :heart_hands:
 
