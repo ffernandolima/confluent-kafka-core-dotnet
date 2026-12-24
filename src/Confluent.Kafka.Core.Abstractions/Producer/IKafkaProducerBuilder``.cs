@@ -56,10 +56,9 @@ namespace Confluent.Kafka.Core.Producer
 
         IKafkaProducerBuilder<TKey, TValue> WithProducerConfiguration(Action<IKafkaProducerConfigBuilder> configureProducer);
 
-#if NETSTANDARD2_0_OR_GREATER
-        IProducer<TKey, TValue> Build();
-#else
+        /// <summary>
+        /// Builds the producer. Every call returns the same instance.
+        /// </summary>
         IKafkaProducer<TKey, TValue> Build();
-#endif
     }
 }

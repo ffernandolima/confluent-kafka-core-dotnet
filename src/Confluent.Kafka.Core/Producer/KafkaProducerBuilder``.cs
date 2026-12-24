@@ -78,6 +78,15 @@ namespace Confluent.Kafka.Core.Producer
 
         #endregion IProducerBuilder Explicity Members
 
+#if NETSTANDARD2_0_OR_GREATER
+        #region IKafkaProducerBuilder Explicity Members
+
+        // An override cannot narrow its return type on these targets, so the interface member is implemented apart.
+        IKafkaProducer<TKey, TValue> IKafkaProducerBuilder<TKey, TValue>.Build() => Build().ToKafkaProducer();
+
+        #endregion IKafkaProducerBuilder Explicity Members
+#endif
+
         #region IOptionsConverter Explicity Members
 
         IKafkaProducerOptions<TKey, TValue> IOptionsConverter<IKafkaProducerOptions<TKey, TValue>>.ToOptions()
@@ -449,11 +458,8 @@ namespace Confluent.Kafka.Core.Producer
         {
             var builder = Configure(serviceProvider, configuration, loggerFactory, configureProducer, producerKey);
 
-#if NETSTANDARD2_0_OR_GREATER
-            var producer = builder.Build().ToKafkaProducer();
-#else
             var producer = builder.Build();
-#endif
+
             return producer;
         }
 

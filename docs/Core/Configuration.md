@@ -119,11 +119,12 @@ A few things the container otherwise supplies have to be passed by hand:
 `CreateBuilder` also accepts a configuration object, such as a `KafkaProducerConfig`, `KafkaConsumerConfig`, `KafkaConsumerWorkerConfig` or `KafkaRetryConsumerWorkerConfig`, for those who prefer object initializers to the fluent calls.
 
 > [!NOTE]
-> On the `netstandard2.0` and `netstandard2.1` targets, `Build()` on a producer or consumer builder is declared to
-> return `IProducer<TKey, TValue>` or `IConsumer<TKey, TValue>`. The object is still the Kafka Core producer or consumer,
-> so cast it to `IKafkaProducer<TKey, TValue>` or `IKafkaConsumer<TKey, TValue>` to reach what Kafka Core adds, such as
-> `Options`, the `Produce` overloads that use `DefaultTopic`, `ConsumeBatch` and `Lag`. On `net8.0` and later `Build()`
-> returns the Kafka Core interfaces directly.
+> `Build()` on `IKafkaProducerBuilder<TKey, TValue>` and `IKafkaConsumerBuilder<TKey, TValue>`, the types `CreateBuilder`
+> and every `With...` method return, gives `IKafkaProducer<TKey, TValue>` or `IKafkaConsumer<TKey, TValue>` on every
+> target. One case differs. On `netstandard2.0` and `netstandard2.1`, `Build()` called on a variable typed as the
+> `KafkaProducerBuilder` or `KafkaConsumerBuilder` class is declared to return `IProducer<TKey, TValue>` or
+> `IConsumer<TKey, TValue>`, because an override cannot narrow its return type on those targets. The object is the same,
+> so cast it, or call `Build()` through the interface.
 
 | [Go Back](/docs/Usage.md) |
 |---------------------------|

@@ -70,10 +70,9 @@ namespace Confluent.Kafka.Core.Consumer
 
         IKafkaConsumerBuilder<TKey, TValue> WithConsumerConfiguration(Action<IKafkaConsumerConfigBuilder> configureConsumer);
 
-#if NETSTANDARD2_0_OR_GREATER
-        IConsumer<TKey, TValue> Build();
-#else
+        /// <summary>
+        /// Builds the consumer. Every call returns the same instance.
+        /// </summary>
         IKafkaConsumer<TKey, TValue> Build();
-#endif
     }
 }

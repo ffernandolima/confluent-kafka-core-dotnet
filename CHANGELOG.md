@@ -91,6 +91,13 @@ first delivery.
 - `IKafkaConsumerWorkerConfig`, `IKafkaConsumerWorkerConfigBuilder`, `IKafkaRetryConsumerWorkerConfig`
   and `IKafkaRetryConsumerWorkerConfigBuilder` gained the members of the redelivery settings. Code
   that implements one of these interfaces has to add them.
+- `IKafkaProducerBuilder<TKey, TValue>.Build()` and `IKafkaConsumerBuilder<TKey, TValue>.Build()` return
+  `IKafkaProducer<TKey, TValue>` and `IKafkaConsumer<TKey, TValue>` on every target. On `netstandard2.0`
+  and `netstandard2.1` they were declared to return `IProducer<TKey, TValue>` and
+  `IConsumer<TKey, TValue>`, so a library compiled against those targets failed with a
+  `MissingMethodException` when it ran on .NET 8 or later, where the method had another signature.
+  Nothing changes on `net8.0` and later. Code compiled against the .NET Standard targets has to be
+  compiled again, and it no longer needs the cast.
 
 ### Fixed
 

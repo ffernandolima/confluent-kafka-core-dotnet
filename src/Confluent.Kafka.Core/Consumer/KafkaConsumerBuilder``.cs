@@ -87,6 +87,15 @@ namespace Confluent.Kafka.Core.Consumer
 
         #endregion IConsumerBuilder Explicity Members
 
+#if NETSTANDARD2_0_OR_GREATER
+        #region IKafkaConsumerBuilder Explicity Members
+
+        // An override cannot narrow its return type on these targets, so the interface member is implemented apart.
+        IKafkaConsumer<TKey, TValue> IKafkaConsumerBuilder<TKey, TValue>.Build() => Build().ToKafkaConsumer();
+
+        #endregion IKafkaConsumerBuilder Explicity Members
+#endif
+
         #region IOptionsConverter Explicity Members
 
         IKafkaConsumerOptions<TKey, TValue> IOptionsConverter<IKafkaConsumerOptions<TKey, TValue>>.ToOptions()
@@ -745,11 +754,8 @@ namespace Confluent.Kafka.Core.Consumer
         {
             var builder = Configure(serviceProvider, configuration, loggerFactory, configureConsumer, consumerKey);
 
-#if NETSTANDARD2_0_OR_GREATER
-            var consumer = builder.Build().ToKafkaConsumer();
-#else
             var consumer = builder.Build();
-#endif
+
             return consumer;
         }
 
