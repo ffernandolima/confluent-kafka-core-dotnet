@@ -98,6 +98,14 @@ first delivery.
   `MissingMethodException` when it ran on .NET 8 or later, where the method had another signature.
   Nothing changes on `net8.0` and later. Code compiled against the .NET Standard targets has to be
   compiled again, and it no longer needs the cast.
+- Each target references the `Microsoft.Extensions` packages of its own runtime line: 8.0.x on
+  `netstandard2.0`, `netstandard2.1` and `net8.0`, 9.0.x on `net9.0` and 10.0.x on `net10.0`. Every
+  target used to reference 10.0.11, which moved an application on .NET 8 or .NET 9 to the 10.x
+  packages. An application that relied on the 10.x versions arriving through Kafka Core has to
+  reference them itself. `System.Text.Json` stays at 10.0.16 on every target.
+- `Confluent.Kafka.Core` references `System.Diagnostics.DiagnosticSource` 9.0.23 on the targets
+  below .NET 9, for the tracing and metrics APIs it uses. The package used to arrive through
+  `Microsoft.Extensions` 10.
 
 ### Fixed
 

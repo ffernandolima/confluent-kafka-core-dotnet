@@ -75,6 +75,16 @@ Standard 2.0, including .NET Framework 4.6.2 and above, resolve the `netstandard
 
 Kafka Core is built against `Confluent.Kafka` 2.15.0, which comes in as a dependency of `Confluent.Kafka.Core.Abstractions`.
 
+Each target references the `Microsoft.Extensions` packages of its own runtime line, so an application is not moved to a newer major by installing Kafka Core:
+
+| Target                                       | `Microsoft.Extensions.*` |
+|----------------------------------------------|--------------------------|
+| `netstandard2.0`, `netstandard2.1`, `net8.0` | 8.0.x                    |
+| `net9.0`                                     | 9.0.x                    |
+| `net10.0`                                    | 10.0.x                   |
+
+`System.Text.Json`, used by `Confluent.Kafka.Core.Serialization.JsonCore`, is 10.0.x on every target, because the serializer options builder mirrors the options of that version.
+
 ### Additional Notes :spiral_notepad:
 - Packages 3 to 11 are add-ons to `Confluent.Kafka.Core` and do not install it. Add `Confluent.Kafka.Core` next to any of them.
 - Ensure you have the .NET SDK installed on your machine to run these commands.

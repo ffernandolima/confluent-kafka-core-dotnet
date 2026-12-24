@@ -12,7 +12,23 @@
         <PackageVersion Include="Confluent.SchemaRegistry.Serdes.Json" Version="2.15.0" />
         <PackageVersion Include="Confluent.SchemaRegistry.Serdes.Protobuf" Version="2.15.0" />
     </ItemGroup>
-    <ItemGroup Label="Microsoft Extensions Packages">
+    <!-- Each target takes the Microsoft.Extensions line of its own runtime, so that an application on
+         .NET 8 or .NET 9 is not moved to a newer major. The .NET Standard targets take the oldest line. -->
+    <ItemGroup Label="Microsoft Extensions Packages (.NET Standard and .NET 8)" Condition="'$(TargetFramework)' != 'net9.0' And '$(TargetFramework)' != 'net10.0'">
+        <PackageVersion Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
+        <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="8.0.2" />
+        <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="8.0.1" />
+        <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    </ItemGroup>
+    <ItemGroup Label="Microsoft Extensions Packages (.NET 9)" Condition="'$(TargetFramework)' == 'net9.0'">
+        <PackageVersion Include="Microsoft.Extensions.Configuration" Version="9.0.23" />
+        <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.23" />
+        <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.23" />
+        <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="9.0.23" />
+        <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.23" />
+    </ItemGroup>
+    <ItemGroup Label="Microsoft Extensions Packages (.NET 10)" Condition="'$(TargetFramework)' == 'net10.0'">
         <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.11" />
         <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.11" />
         <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
@@ -21,6 +37,7 @@
     </ItemGroup>
     <ItemGroup Label="Observability Packages">
         <PackageVersion Include="OpenTelemetry.Api" Version="1.17.0" />
+        <PackageVersion Include="System.Diagnostics.DiagnosticSource" Version="9.0.23" />
     </ItemGroup>
     <ItemGroup Label="Resilience and Retry Packages">
         <PackageVersion Include="Polly" Version="8.7.0" />

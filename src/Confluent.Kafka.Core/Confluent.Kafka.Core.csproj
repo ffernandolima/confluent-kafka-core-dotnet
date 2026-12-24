@@ -25,6 +25,11 @@
         <ProjectReference Include="..\Confluent.Kafka.Core.Abstractions\Confluent.Kafka.Core.Abstractions.csproj" />
     </ItemGroup>
 
+    <!-- Activity.AddException and InstrumentAdvice arrived with .NET 9. The older targets take them from the package. -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0' Or '$(TargetFramework)' == 'netstandard2.1' Or '$(TargetFramework)' == 'net8.0'">
+        <PackageReference Include="System.Diagnostics.DiagnosticSource" />
+    </ItemGroup>
+
     <ItemGroup>
         <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
             <_Parameter1>Confluent.Kafka.Core.Tests</_Parameter1>
