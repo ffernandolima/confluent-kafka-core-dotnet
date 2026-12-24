@@ -106,6 +106,13 @@ first delivery.
 - `Confluent.Kafka.Core` references `System.Diagnostics.DiagnosticSource` 9.0.23 on the targets
   below .NET 9, for the tracing and metrics APIs it uses. The package used to arrive through
   `Microsoft.Extensions` 10.
+- Packages are published when a GitHub release is published, and no longer by every push to `main`.
+  The `build-and-publish` workflow checks that the release tag is `v` followed by the package
+  version, runs the tests and then pushes the packages, in a `nuget` environment that can require an
+  approval. The README describes the steps.
+- `global.json` selects the .NET 10 SDK, and the images of `docker-compose.yml` are pinned to the
+  versions the tests were verified against: Kafka and Schema Registry 8.0.0, Redis 8.0.2 and Control
+  Center 7.9.1.
 
 ### Fixed
 

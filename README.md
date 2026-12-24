@@ -100,9 +100,9 @@ docker compose -f docker-compose.yml up -d
 | `redis`           | 6379 | Yes               |
 | `control-center`  | 9021 | No                |
 
-Give the containers time to become ready. The `build-and-tests` workflow waits until Kafka, Schema Registry and Redis answer before it runs anything.
+The images are pinned to the versions the tests were verified against. Give the containers time to become ready. The `build-and-tests` workflow waits until Kafka, Schema Registry and Redis answer before it runs anything.
 
-The test projects target `net8.0`, `net9.0` and `net10.0`, and the workflow runs them once for each:
+`global.json` selects the .NET 10 SDK. The test projects target `net8.0`, `net9.0` and `net10.0`, so the .NET 8 and .NET 9 runtimes have to be installed as well, and the workflow runs the tests once for each:
 
 ```bash
 dotnet restore
@@ -118,6 +118,14 @@ The workflow adds `--verbosity normal --logger GitHubActions` to each `dotnet te
 ```bash
 docker compose -f docker-compose.yml down
 ```
+
+### Releasing :package:
+
+The `build-and-publish` workflow publishes the packages when a GitHub release is published. A push to `main` publishes nothing.
+
+1. A pull request of its own sets `<Version>` in `src/Directory.Build.props` and turns the `Unreleased` heading of `CHANGELOG.md` into that version.
+2. Once it is merged, publish a GitHub release on `main` with the tag `v` followed by the version, such as `v2.3.0`.
+3. The workflow checks the tag against the version, runs the tests, and pushes the packages and their symbol packages to NuGet. When the `nuget` environment of the repository has required reviewers, the push waits for their approval.
 
 ## Authors :man_technologist:
 

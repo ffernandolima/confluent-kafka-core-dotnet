@@ -5,6 +5,7 @@ on:
     branches: [ "main" ]
   pull_request:
     types: ["opened", "synchronize", "reopened"]
+  workflow_call:
 
 jobs:
   build-and-test:
@@ -71,13 +72,3 @@ jobs:
 
     - name: Stop Docker Compose
       run: docker compose -f docker-compose.yml down
-
-  build-and-publish:    
-    needs: build-and-test
-    if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/build-and-publish.yml
-    with:
-      PROJECT: Confluent.Kafka.Core
-    secrets:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-      NUGET_SOURCE: ${{ secrets.NUGET_SOURCE }}

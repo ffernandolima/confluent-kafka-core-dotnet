@@ -1,24 +1,37 @@
 name: build-and-publish
 
-on: 
-  workflow_call:
-    inputs:
-      PROJECT:
-        required: true
-        type: string
-    secrets:
-      NUGET_API_KEY:
-        required: true
-      NUGET_SOURCE:
-        required: true
+# Packages are published when a GitHub release is published, never by a push to main.
+# The release tag has to be "v" followed by the version in src/Directory.Build.props.
+on:
+  release:
+    types: ["published"]
 
 jobs:
+  build-and-test:
+    uses: ./.github/workflows/build-and-tests.yml
+
   build-and-publish:
+    needs: build-and-test
     runs-on: ubuntu-latest
+    # Add required reviewers to this environment in the repository settings to approve each publication.
+    environment: nuget
 
     steps:
       - name: Checkout the code
         uses: actions/checkout@v4
+
+      - name: Check the release tag against the package version
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Directory.Build.props)
+          if [ -z "$version" ]; then
+            echo "::error::No version found in src/Directory.Build.props."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The release tag '$GITHUB_REF_NAME' does not match the package version '$version'. Expected 'v$version'."
+            exit 1
+          fi
+        shell: bash
 
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
@@ -29,7 +42,12 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
-        
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
       - name: Restore dependencies
         run: dotnet restore
 
@@ -37,4 +55,4 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: Push packages
-        run: dotnet nuget push "**/${{ inputs.PROJECT }}*.nupkg" -k ${{ secrets.NUGET_API_KEY }} -s ${{ secrets.NUGET_SOURCE }} --skip-duplicate
+        run: dotnet nuget push "**/Confluent.Kafka.Core*.nupkg" -k ${{ secrets.NUGET_API_KEY }} -s ${{ secrets.NUGET_SOURCE }} --skip-duplicate

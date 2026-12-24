@@ -1,6 +1,6 @@
 ﻿services:
     redis:
-        image: redis:latest
+        image: redis:8.0.2
         hostname: redis
         container_name: redis
         command: redis-server
@@ -8,7 +8,7 @@
           - "6379:6379"
 
     kafka:
-        image: confluentinc/cp-kafka:latest
+        image: confluentinc/cp-kafka:8.0.0
         hostname: kafka
         container_name: kafka
         ports:
@@ -51,7 +51,7 @@
             KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
 
     schema-registry:
-        image: confluentinc/cp-schema-registry:latest
+        image: confluentinc/cp-schema-registry:8.0.0
         hostname: schema-registry
         container_name: schema-registry
         depends_on:
@@ -64,7 +64,7 @@
             SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
     
     control-center:
-        image: confluentinc/cp-enterprise-control-center:latest
+        image: confluentinc/cp-enterprise-control-center:7.9.1
         hostname: control-center
         container_name: control-center
         depends_on:
